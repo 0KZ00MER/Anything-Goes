@@ -20,7 +20,12 @@ One thing at a time: goal 1 comes first.
 | Path | What it is |
 | --- | --- |
 | `scripts/anything_goes_diag.luau` | VISE Luau research tool. **Page Down**: logs what the game knows about the vehicle you're in (police flag, preset, decorators, mod items) to `vise.log`. **Ctrl + Page Down** (Coquette only, lab): applies the police preset, keeps the original paint, removes the tracker the preset adds back. |
+| `plugin/probe/anything_goes_probe.cpp` | VISE plugin (research build). Watches `VEHICLE::_IS_LAW_ENFORCEMENT_VEHICLE` and logs, once a second, which game code asked "is this a police vehicle?". Never changes the answer. |
 | `docs/findings.md` | What we've learned about how the game handles police and registered vehicles. |
+
+## Build
+
+`./build.sh` (needs `pip install ziglang`) builds `build/anything_goes_probe.asi`. Copy it to `<game>/plugins/` and restart the game.
 
 ## Install (research tool)
 
