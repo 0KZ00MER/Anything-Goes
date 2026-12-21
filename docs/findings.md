@@ -59,6 +59,12 @@ Still open:
 - Working theory: the collection item. `VEHICLE::_GET_CURRENT_VEHICLE_ITEM` gives `0x40AAA8F5` for the police Coquette. Another item, `0xC5D61E8B`, has the same `GET_VEHICLE_MODEL_VALUE` and is probably the civilian Coquette (to be confirmed with Page Down in one). A civilian car registered first and turned into a police car afterwards does stay in the collection. Probe 0.5.0 gives the civilian item for the marked vehicle.
 - Sell still says "This vehicle can't be sold", with the spoof on, and so does the registered Coquette with the police preset. Selling goes through another check.
 
+## How the game keeps registered vehicles
+
+- Not under the vehicle item: `_INVENTORY_GET_ITEM_QUANTITY_WITH_ITEMID` finds 0 for the civilian Coquette and the Mamba GT items although both are registered.
+- Each registered car has its own entry in the character's inventory (`0xC0000002` Jason, `0xC0000003` Lucia). When the game brings the car out, `INVENTORY::_SET_ITEM_FOR_ENTITY(inventory, car, entry)` links the two; the entry is 16 bytes (`0x80000000`, 64-bit id). Registering goes through `_INVENTORY_COMMIT_ITEM_CHANGE`, `_INVENTORY_SET_TRANSACTION_INFO` and `_INVENTORY_MOVE_INVENTORY_ITEM`. Source: Real Garages VI, `docs/research/trunk-stash.md` (labs 10 to 12).
+- Open: is the entry really one per car, or one "current vehicle" entry per character that moves? The probe locks its removal until it has seen two different entries.
+
 ## Plan for the real fix: spoof the police flag
 
 `VEHICLE::_IS_LAW_ENFORCEMENT_VEHICLE`: hash `0x1A222320871FDED3`, handler RVA `0x04A89010`, impl RVA `0x04AA8490`.

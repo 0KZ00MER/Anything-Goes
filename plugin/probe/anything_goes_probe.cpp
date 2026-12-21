@@ -366,6 +366,10 @@ struct NativeCtx {  // the game's native call frame, build 1.0.2.1
 constexpr uint64_t kTagRva = 0x04A80E20;  // VEHICLE::_DOES_VEHICLE_HAVE_ANY_TAG(vehicle, tags)
 constexpr uint64_t kItemRva = 0x04A829C0;      // VEHICLE::_GET_CURRENT_VEHICLE_ITEM(vehicle)
 constexpr uint64_t kAddItemRva = 0x03E89270;   // INVENTORY::_INVENTORY_ADD_ITEM_BY_GUID(inventory, item)
+constexpr uint64_t kCommitRva = 0x03E89820;    // INVENTORY::_INVENTORY_COMMIT_ITEM_CHANGE(inventory, ...)
+constexpr uint64_t kMoveRva = 0x03E8AFA0;      // INVENTORY::_INVENTORY_MOVE_INVENTORY_ITEM(inventory, ...)
+constexpr uint64_t kTransactionRva = 0x03E8B290;  // INVENTORY::_INVENTORY_SET_TRANSACTION_INFO(inventory, ...)
+constexpr uint64_t kLinkRva = 0x03E90980;      // INVENTORY::_SET_ITEM_FOR_ENTITY(inventory, entity, item)
 constexpr int kMaxTags = 12;
 
 // The game's collection knows a police car as another item than the civilian car of the same model. With the
@@ -396,8 +400,13 @@ Watch g_watch[] = {
     {"add to stored vehicles", 0x04A7E700, 2, nullptr, {}},
     {"update kept state", 0x04A96C00, 2, nullptr, {}},
     {"add inventory item", kAddItemRva, 0, nullptr, {}},
+    {"commit item change", kCommitRva, 0, nullptr, {}},
+    {"move inventory item", kMoveRva, 0, nullptr, {}},
+    {"set transaction info", kTransactionRva, 0, nullptr, {}},
+    {"link item to entity", kLinkRva, 0, nullptr, {}},
 };
 constexpr int kWatches = sizeof g_watch / sizeof g_watch[0];
+constexpr int kFirstInventoryWatch = kWatches - 5;
 
 struct Note {
     int watch;
@@ -445,6 +454,8 @@ void note(const Note& n)
     mix((uint64_t)n.watch);
     mix(n.args[0]);
     mix(n.args[1]);
+    if (n.watch >= kFirstInventoryWatch)
+        for (int i = 0; i < n.raw_count; i++) mix(n.raw[i]);
     mix(n.result);
     mix(n.spoofed);
     for (int i = 0; i < n.tag_count; i++) mix(n.tags[i]);
@@ -462,6 +473,29 @@ void note(const Note& n)
         }
     }
     ReleaseSRWLockExclusive(&g_note_lock);
+}
+
+// ---- removing one registered vehicle ----
+// The game links every registered car it brings out to its own entry in the player's inventory
+// (_SET_ITEM_FOR_ENTITY). Remembering those links tells which entry the car you're sitting in belongs to.
+struct Link {
+    uint64_t entity[2];
+    uint64_t item[2];
+};
+constexpr int kLinks = 64;
+Link g_links[kLinks];  // ring, under g_link_lock
+int g_link_n = 0;
+SRWLOCK g_link_lock = SRWLOCK_INIT;
+
+void remember_link(uint64_t a, uint64_t b, const uint64_t item[2])
+{
+    AcquireSRWLockExclusive(&g_link_lock);
+    Link& l = g_links[g_link_n++ % kLinks];
+    l.entity[0] = a;
+    l.entity[1] = b;
+    l.item[0] = item[0];
+    l.item[1] = item[1];
+    ReleaseSRWLockExclusive(&g_link_lock);
 }
 
 template <int W>
@@ -485,9 +519,26 @@ uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
         }
         if (!n.tag_count && read_memory(n.args[2], n.raw, sizeof n.raw)) n.raw_count = 8;
     }
-    if (ok && g_watch[W].rva == kAddItemRva && ctx->arg_count >= 2 && read_memory(n.args[1], n.raw, sizeof n.raw))
+    const uint64_t rva = g_watch[W].rva;
+    if (ok && (rva == kAddItemRva || rva == kCommitRva || rva == kMoveRva || rva == kTransactionRva) &&
+        ctx->arg_count >= 2 && read_memory(n.args[1], n.raw, sizeof n.raw))
         n.raw_count = 8;
+    if (ok && rva == kLinkRva && ctx->arg_count >= 4) {
+        uint64_t item[2] = {};
+        if (read_memory(ctx->args[3], item, sizeof item)) {
+            remember_link(ctx->args[1], ctx->args[2], item);
+            n.args[0] = ctx->args[2];
+            n.raw[0] = item[0];
+            n.raw[1] = item[1];
+            n.raw_count = 2;
+        }
+    }
     uint64_t r = g_watch[W].original(a, b, c, d);
+    if (ok && rva == kLinkRva) {  // returns nothing
+        n.args[1] = n.args[2] = 0;
+        note(n);
+        return r;
+    }
     if (!ok || !ctx->result) return r;
     n.result = *ctx->result;
     if (g_watch[W].rva == kTagRva && (uint32_t)n.result != 0 && is_marked(n.args[0], n.args[1])) {
@@ -587,6 +638,120 @@ void mark_tick()
     logf(VISE_LOG_INFO, "AnythingGoes probe: spoof ON for vehicle %llX", (unsigned long long)v[1]);
 }
 
+int64_t native1(uint64_t hash, const uint64_t* args, uint32_t n, bool* ok)
+{
+    vise_native_ctx_v1 c{};
+    c.size = sizeof c;
+    c.arg_count = n;
+    for (uint32_t i = 0; i < n; i++) c.args[i] = args[i];
+    *ok = g_host->invoke_native(g_host->ctx, hash, &c) == VISE_OK;
+    return (int64_t)c.returns[0];
+}
+
+constexpr uint64_t kInventory = 0xFFFFFFFFC0000000ull;  // player inventories are 0xC0000000 + character
+
+int64_t quantity(uint64_t inv, uint64_t item[2], bool* ok)  // _INVENTORY_GET_ITEM_QUANTITY_WITH_GUID
+{
+    uint64_t args[3] = {inv, (uint64_t)item, 1};
+    return native1(0xFDC7DDEE3681F2DCull, args, 3, ok);
+}
+
+bool g_remove_key_down = false;
+uint64_t g_remove_item[2] = {0, 0};
+double g_remove_left = 0;   // seconds left to confirm
+double g_check_in = 0;      // > 0: look again whether the entry is gone
+uint64_t g_check_inv = 0;
+
+void remove_vehicle()
+{
+    uint64_t v[2] = {};
+    if (!player_vehicle(v)) {
+        log_line(VISE_LOG_INFO, "AnythingGoes garage: sit in the registered vehicle first");
+        MessageBeep(MB_ICONHAND);
+        return;
+    }
+    // Newest link of this very vehicle, and how many different entries were seen since the game started.
+    uint64_t item[2] = {};
+    int different = 0;
+    AcquireSRWLockShared(&g_link_lock);
+    int n = g_link_n < kLinks ? g_link_n : kLinks;
+    for (int back = 1; back <= n; back++) {
+        const Link& l = g_links[(g_link_n - back) % kLinks];
+        if (l.entity[0] == v[0] && l.entity[1] == v[1]) {
+            item[0] = l.item[0];
+            item[1] = l.item[1];
+            break;
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        bool before = !g_links[i].item[1];
+        for (int j = 0; j < i && !before; j++) before = g_links[j].item[1] == g_links[i].item[1];
+        if (!before) different++;
+    }
+    ReleaseSRWLockShared(&g_link_lock);
+    if (!item[1]) {
+        log_line(VISE_LOG_INFO, "AnythingGoes garage: this vehicle has no entry in your collection, nothing done");
+        MessageBeep(MB_ICONHAND);
+        return;
+    }
+    if (different < 2) {
+        log_line(VISE_LOG_INFO, "AnythingGoes garage: locked until two different registered vehicles have been brought "
+                                "out since the game started (makes sure each one has its own entry)");
+        MessageBeep(MB_ICONHAND);
+        return;
+    }
+    uint64_t inv = 0;
+    bool ok = false;
+    int64_t have = 0;
+    for (uint64_t c = 2; c <= 3; c++) {  // Jason, Lucia
+        have = quantity(kInventory + c, item, &ok);
+        if (ok && have == 1) {
+            inv = kInventory + c;
+            break;
+        }
+    }
+    if (!inv) {
+        logf(VISE_LOG_INFO, "AnythingGoes garage: entry %llX not found in your inventory, nothing done",
+             (unsigned long long)item[1]);
+        MessageBeep(MB_ICONHAND);
+        return;
+    }
+    if (g_remove_left <= 0 || g_remove_item[0] != item[0] || g_remove_item[1] != item[1]) {
+        g_remove_item[0] = item[0];
+        g_remove_item[1] = item[1];
+        g_remove_left = 6;
+        logf(VISE_LOG_INFO, "AnythingGoes garage: remove the vehicle you're in (entry %llX)? Ctrl + Delete again "
+                            "within 6 s", (unsigned long long)item[1]);
+        MessageBeep(MB_ICONASTERISK);
+        return;
+    }
+    g_remove_left = 0;
+    uint64_t args[2] = {inv, (uint64_t)item};
+    int64_t r = native1(0x3785B81DE362C478ull, args, 2, &ok);  // _REMOVE_INVENTORY_ITEM_BY_GUID
+    logf(VISE_LOG_INFO, "AnythingGoes garage: removal asked for entry %llX: %s, result %lld",
+         (unsigned long long)item[1], ok ? "accepted" : "REFUSED", (long long)r);
+    g_check_inv = inv;
+    g_check_in = 2;
+}
+
+void remove_tick(double dt)
+{
+    if (g_remove_left > 0) g_remove_left -= dt;
+    if (g_check_in > 0 && (g_check_in -= dt) <= 0) {
+        bool ok = false;
+        int64_t left = quantity(g_check_inv, g_remove_item, &ok);
+        bool gone = ok && left == 0;
+        logf(VISE_LOG_INFO, "AnythingGoes garage: entry %llX %s", (unsigned long long)g_remove_item[1],
+             gone ? "is gone" : "is STILL THERE");
+        MessageBeep(gone ? MB_OK : MB_ICONHAND);
+    }
+    bool down = (GetAsyncKeyState(VK_DELETE) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000) &&
+                !(GetAsyncKeyState(VK_MENU) & 0x8000) && game_in_front();
+    bool pressed = down && !g_remove_key_down;
+    g_remove_key_down = down;
+    if (pressed) remove_vehicle();
+}
+
 template <int W>
 void hook_watch(const vise_host_api_v1* host)
 {
@@ -609,6 +774,7 @@ LONG64 g_overflow_logged = 0;
 void VISE_CALL on_tick(void*, double dt)
 {
     mark_tick();
+    remove_tick(dt);
     trace_tick(dt);
     g_since += dt;
     if (g_since < 1.0) return;
@@ -643,7 +809,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.5.0";
+const char kVersion[] = "0.6.0";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -700,7 +866,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.5.0: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.6.0: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, Ctrl + Delete twice = remove the registered vehicle you're in, Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }
