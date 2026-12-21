@@ -20,6 +20,7 @@ One thing at a time: goal 1 comes first.
 | Path | What it is |
 | --- | --- |
 | `scripts/anything_goes_diag.luau` | VISE Luau research tool. **Page Down**: logs what the game knows about the vehicle you're in (police flag, preset, decorators, mod items) to `vise.log`. **Ctrl + Page Down** (Coquette only, lab): applies the police preset, keeps the original paint, removes the tracker the preset adds back. **Shift + Page Down**: gets the vehicle ready for Moses (tracker off, stolen, can be resprayed). |
+| `scripts/anything_goes_garage.luau` | Takes registered vehicles out of your collection (untested so far). **Shift + Delete**: lists the known ones, read-only. **Ctrl + Delete** twice, sitting in the vehicle: removes one of that model. Back up your save first. |
 | `plugin/probe/anything_goes_probe.cpp` | VISE plugin (research build). Logs which questions the game asks about vehicles (tags, stolen, preset, value, police), once per different answer. **Ctrl + Page Up**: tag spoof on/off for the vehicle you're in, off at every start. **Page Up**: heavy capture of every native the game's scripts call (60 s at most), written to `AnythingGoes_trace_<n>.txt`. |
 | `docs/findings.md` | What we've learned about how the game handles police and registered vehicles. |
 
