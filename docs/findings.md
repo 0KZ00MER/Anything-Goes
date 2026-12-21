@@ -43,6 +43,17 @@ Captured with the probe's Page Up tracer in front of Moses' garage (police Coque
 - Removing the tracker item (`_REMOVE_MOD_ITEM_FROM_VEHICLE`) is what let the police Coquette in earlier. Shift + Page Down in the diag script does it.
 - Driving a registered police-preset car past police: no reaction. The police don't care about the police flag of a car you own.
 
+## Inside Moses' garage (2026-12-21, evening)
+
+- A real police Coquette with its tracker removed gets through the gate, but Moses offers neither Register nor Sell.
+- The registered civilian Coquette that got the police preset afterwards can't be sold from storage either. So the preset also blocks selling.
+- Two tracer captures inside the garage show no question about the police car except its driver seat: the decision is taken **on the way in**, before the capture started. `_IS_LAW_ENFORCEMENT_VEHICLE` was not called by the game at all.
+- With "All Vehicle Unlock & Register" installed, the same car did reach Register. That mod also marked the car stolen, set `SET_CAN_RESPRAY_VEHICLE` and answered "no" to `_DOES_VEHICLE_HAVE_ANY_TAG` at Moses. Our car was `stolen 0`.
+
+To test, one at a time:
+1. Shift + Page Down (diag script): tracker off, stolen, can be resprayed.
+2. Ctrl + Page Up (probe 0.3.0): `_DOES_VEHICLE_HAVE_ANY_TAG` answers "no" for the marked vehicle only.
+
 ## Plan for the real fix: spoof the police flag
 
 `VEHICLE::_IS_LAW_ENFORCEMENT_VEHICLE`: hash `0x1A222320871FDED3`, handler RVA `0x04A89010`, impl RVA `0x04AA8490`.

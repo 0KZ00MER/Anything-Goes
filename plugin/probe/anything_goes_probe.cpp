@@ -1,7 +1,7 @@
 // anything_goes_probe.cpp - Anything Goes: police-flag probe (VISE plugin, research build).
 //
 // Hooks the handler of VEHICLE::_IS_LAW_ENFORCEMENT_VEHICLE (0x1A222320871FDED3) and only watches it:
-// every call goes straight to the game's own function, the answer is never changed. Once a second it logs
+// every call goes straight to the game's own function, that answer is never changed. Once a second it logs
 // who asked (module + offset of the caller) and how many times, so that we can see which game systems ask
 // "is this a police vehicle?" (Moses' Register screen, mod shops, police reactions...).
 //
@@ -249,7 +249,7 @@ void stop_trace(const char* why)
 void trace_tick(double dt)
 {
     if (!g_tracer_ok) return;
-    bool down = (GetAsyncKeyState(VK_PRIOR) & 0x8000) != 0 && game_in_front();
+    bool down = (GetAsyncKeyState(VK_PRIOR) & 0x8000) != 0 && !(GetAsyncKeyState(VK_CONTROL) & 0x8000) && game_in_front();
     bool pressed = down && !g_key_was_down;
     g_key_was_down = down;
     if (g_tracing) {
@@ -261,15 +261,232 @@ void trace_tick(double dt)
     }
 }
 
+// ---- watched vehicle questions + tag spoof ---------------------------------------------------------------------
+// Each hook runs the game's own function first and notes the answer. A question is logged once per different
+// (vehicle, answer), so nothing has to be started by hand and the game doesn't slow down.
+// Ctrl + Page Up marks the vehicle you're in: from then on _DOES_VEHICLE_HAVE_ANY_TAG answers "no" for that one
+// vehicle only. Ctrl + Page Up again turns it off. Off at every start.
+struct NativeCtx {  // the game's native call frame, build 1.0.2.1
+    uint64_t* args;
+    uint64_t* result;
+    int32_t arg_count;
+};
+
+constexpr uint64_t kTagRva = 0x04A80E20;  // VEHICLE::_DOES_VEHICLE_HAVE_ANY_TAG(vehicle, tags)
+constexpr int kMaxTags = 12;
+
+struct Watch {
+    const char* what;
+    uint64_t rva;
+    int handle_cells;  // 2 = the first argument is an entity
+    HandlerFn original;
+    vise_handle_t hook;
+};
+Watch g_watch[] = {
+    {"has any tag", kTagRva, 2, nullptr, {}},
+    {"model has any tag", 0x04A810D0, 0, nullptr, {}},
+    {"is stolen", 0x04A8A8A0, 2, nullptr, {}},
+    {"preset hash", 0x04A85680, 2, nullptr, {}},
+    {"model value", 0x04A86DB0, 0, nullptr, {}},
+};
+constexpr int kWatches = sizeof g_watch / sizeof g_watch[0];
+
+struct Note {
+    int watch;
+    uint64_t args[3];
+    uint64_t result;
+    bool spoofed;
+    int tag_count;
+    uint32_t tags[kMaxTags];
+};
+constexpr int kNotes = 256;
+Note g_notes[kNotes];  // ring, under g_note_lock
+int g_note_head = 0, g_note_tail = 0;
+long g_notes_lost = 0;
+constexpr int kSeen = 1024;
+uint64_t g_seen[kSeen];
+int g_seen_n = 0;
+SRWLOCK g_note_lock = SRWLOCK_INIT;
+
+SRWLOCK g_mark_lock = SRWLOCK_INIT;
+uint64_t g_mark[2] = {0, 0};  // the marked vehicle, 0 = spoof off
+bool g_mark_key_down = false;
+
+bool is_marked(uint64_t a, uint64_t b)
+{
+    AcquireSRWLockShared(&g_mark_lock);
+    bool yes = (g_mark[0] || g_mark[1]) && g_mark[0] == a && g_mark[1] == b;
+    ReleaseSRWLockShared(&g_mark_lock);
+    return yes;
+}
+
+// Script memory: read through the OS so that a bad pointer can't fault inside a native.
+bool read_memory(uint64_t from, void* out, size_t n)
+{
+    SIZE_T got = 0;
+    return from >= 0x10000 && ReadProcessMemory(GetCurrentProcess(), (const void*)from, out, n, &got) && got == n;
+}
+
+void note(const Note& n)
+{
+    uint64_t key = 1469598103934665603ull;
+    auto mix = [&key](uint64_t v) { key = (key ^ v) * 1099511628211ull; key ^= key >> 29; };
+    mix((uint64_t)n.watch);
+    mix(n.args[0]);
+    mix(n.args[1]);
+    mix(n.result);
+    mix(n.spoofed);
+    for (int i = 0; i < n.tag_count; i++) mix(n.tags[i]);
+    AcquireSRWLockExclusive(&g_note_lock);
+    bool seen = false;
+    for (int i = 0; i < g_seen_n && !seen; i++) seen = g_seen[i] == key;
+    if (!seen) {
+        if (g_seen_n == kSeen) g_seen_n = 0;
+        g_seen[g_seen_n++] = key;
+        int next = (g_note_head + 1) % kNotes;
+        if (next == g_note_tail) g_notes_lost++;
+        else {
+            g_notes[g_note_head] = n;
+            g_note_head = next;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_note_lock);
+}
+
+template <int W>
+uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
+{
+    auto* ctx = (NativeCtx*)a;
+    Note n{};
+    n.watch = W;
+    // Arguments first: the result may be written over them.
+    bool ok = ctx && ctx->args && ctx->arg_count >= 1 && ctx->arg_count <= 32;
+    for (int i = 0; ok && i < 3 && i < ctx->arg_count; i++) n.args[i] = ctx->args[i];
+    if (ok && g_watch[W].rva == kTagRva && ctx->arg_count >= 3) {
+        uint64_t cells[kMaxTags + 1] = {};
+        if (read_memory(n.args[2], cells, sizeof(uint64_t))) {
+            uint32_t count = (uint32_t)cells[0];  // script array: element count, then one tag per cell
+            if (count > 0 && count <= (uint32_t)kMaxTags &&
+                read_memory(n.args[2], cells, sizeof(uint64_t) * (count + 1))) {
+                n.tag_count = (int)count;
+                for (uint32_t i = 0; i < count; i++) n.tags[i] = (uint32_t)cells[i + 1];
+            }
+        }
+    }
+    uint64_t r = g_watch[W].original(a, b, c, d);
+    if (!ok || !ctx->result) return r;
+    n.result = *ctx->result;
+    if (g_watch[W].rva == kTagRva && (uint32_t)n.result != 0 && is_marked(n.args[0], n.args[1])) {
+        *ctx->result = 0;
+        n.spoofed = true;
+    }
+    if (g_watch[W].handle_cells == 0) n.args[1] = n.args[2] = 0;
+    note(n);
+    return r;
+}
+
+void drain_notes()
+{
+    for (int lines = 0; lines < 40; lines++) {
+        Note n;
+        long lost = 0;
+        AcquireSRWLockExclusive(&g_note_lock);
+        bool any = g_note_tail != g_note_head;
+        if (any) {
+            n = g_notes[g_note_tail];
+            g_note_tail = (g_note_tail + 1) % kNotes;
+        } else {
+            lost = g_notes_lost;
+            g_notes_lost = 0;
+        }
+        ReleaseSRWLockExclusive(&g_note_lock);
+        if (!any) {
+            if (lost) logf(VISE_LOG_WARN, "AnythingGoes probe: %ld answer(s) not logged, too many at once", lost);
+            return;
+        }
+        char tags[kMaxTags * 9 + 16] = {};
+        for (int i = 0, at = 0; i < n.tag_count; i++) at += snprintf(tags + at, sizeof tags - at, " %08X", n.tags[i]);
+        const Watch& w = g_watch[n.watch];
+        if (w.handle_cells == 2)
+            logf(VISE_LOG_INFO, "AnythingGoes probe: [%s] vehicle %llX -> %llX%s%s%s", w.what,
+                 (unsigned long long)n.args[1], (unsigned long long)n.result, n.spoofed ? ", answered 0 instead" : "",
+                 n.tag_count ? ", tags asked:" : "", tags);
+        else
+            logf(VISE_LOG_INFO, "AnythingGoes probe: [%s] %llX -> %llX", w.what, (unsigned long long)n.args[0],
+                 (unsigned long long)n.result);
+    }
+}
+
+bool player_vehicle(uint64_t out[2])
+{
+    vise_native_ctx_v1 c{};
+    c.size = sizeof c;
+    if (g_host->invoke_native(g_host->ctx, 0x6471F11FF69D8A77ull, &c) != VISE_OK) return false;  // PLAYER_PED_ID
+    uint64_t ped[2] = {c.returns[0], c.returns[1]};
+    if (!ped[0] && !ped[1]) return false;
+    c = {};
+    c.size = sizeof c;
+    c.arg_count = 3;
+    c.args[0] = ped[0];
+    c.args[1] = ped[1];
+    if (g_host->invoke_native(g_host->ctx, 0xE5D157829F6B52FEull, &c) != VISE_OK) return false;  // GET_VEHICLE_PED_IS_USING
+    out[0] = c.returns[0];
+    out[1] = c.returns[1];
+    return out[0] || out[1];
+}
+
+void mark_tick()
+{
+    bool down = (GetAsyncKeyState(VK_PRIOR) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000) && game_in_front();
+    bool pressed = down && !g_mark_key_down;
+    g_mark_key_down = down;
+    if (!pressed) return;
+    if (g_mark[0] || g_mark[1]) {  // only this thread writes it
+        AcquireSRWLockExclusive(&g_mark_lock);
+        g_mark[0] = g_mark[1] = 0;
+        ReleaseSRWLockExclusive(&g_mark_lock);
+        log_line(VISE_LOG_INFO, "AnythingGoes probe: tag spoof OFF");
+        return;
+    }
+    uint64_t v[2] = {};
+    if (!player_vehicle(v)) {
+        log_line(VISE_LOG_INFO, "AnythingGoes probe: tag spoof: get in a vehicle first");
+        return;
+    }
+    AcquireSRWLockExclusive(&g_mark_lock);
+    g_mark[0] = v[0];
+    g_mark[1] = v[1];
+    ReleaseSRWLockExclusive(&g_mark_lock);
+    logf(VISE_LOG_INFO, "AnythingGoes probe: tag spoof ON for vehicle %llX", (unsigned long long)v[1]);
+}
+
+template <int W>
+void hook_watch(const vise_host_api_v1* host)
+{
+    vise_hook_desc_v1 desc{};
+    desc.size = sizeof desc;
+    desc.target_rva = g_watch[W].rva;
+    desc.detour = (void*)&watched<W>;
+    desc.original = (void**)&g_watch[W].original;
+    vise_status_t st = host->register_hook(host->ctx, &desc, &g_watch[W].hook);
+    if (st != VISE_OK) {
+        g_watch[W].hook = {};
+        logf(VISE_LOG_WARN, "AnythingGoes probe: [%s] not watched (%s)", g_watch[W].what, vise_status_name(st));
+    }
+    if constexpr (W + 1 < kWatches) hook_watch<W + 1>(host);
+}
+
 double g_since = 0;
 LONG64 g_overflow_logged = 0;
 
 void VISE_CALL on_tick(void*, double dt)
 {
+    mark_tick();
     trace_tick(dt);
     g_since += dt;
     if (g_since < 1.0) return;
     g_since = 0;
+    drain_notes();
     for (int i = 0; i < kSlots; i++) {
         uint64_t a = (uint64_t)g_callers[i].address;
         if (!a) continue;
@@ -299,7 +516,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.2.0";
+const char kVersion[] = "0.3.0";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -354,8 +571,9 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         logf(VISE_LOG_WARN, "AnythingGoes probe: hook refused (%s), police check not watched", vise_status_name(st));
         g_hook = {};
     }
+    hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.2.0: police check %s, Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.3.0: police check %s, vehicle questions watched, Ctrl + Page Up = tag spoof, Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }
@@ -364,6 +582,8 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host)
 {
     if (g_tracing && g_tracer_ok) g_tracer.set_enabled(g_tracer.ctx, 0);
     if (host && vise_handle_valid(g_tick)) host->unregister_tick(host->ctx, g_tick);
+    for (auto& w : g_watch)
+        if (host && vise_handle_valid(w.hook) && host->unregister_hook) host->unregister_hook(host->ctx, w.hook);
     if (host && vise_handle_valid(g_hook) && host->unregister_hook) host->unregister_hook(host->ctx, g_hook);
     g_host = nullptr;
 }

@@ -25,6 +25,12 @@ local function show(v)
   return tostring(v)
 end
 local function log(s) vise.log("AnythingGoes diag: " .. s) end
+-- Second cell of an entity handle, printed like the probe plugin does, to match their log lines.
+local function cells(h)
+  local out = {}
+  for i = 16, 9, -1 do table.insert(out, string.format("%02X", string.byte(h, i))) end
+  return (string.gsub(table.concat(out), "^0+", ""))
+end
 
 -- Mod item slots known in 1.0.2.1 (VISE docs, player-swap-and-mods).
 local SLOTS = {
@@ -63,7 +69,7 @@ local function inspect()
   end
   count += 1
   local label = "#" .. count
-  log(string.format("%s ---- vehicle %s, model %s", label, how, show(call("ENTITY::GET_ENTITY_MODEL", "h->u64", v))))
+  log(string.format("%s ---- vehicle %s (%s), model %s", label, cells(v), how, show(call("ENTITY::GET_ENTITY_MODEL", "h->u64", v))))
   log(string.format("%s pop %s, mission %s, police %s, siren %s, stolen %s, lock %s, predefined %s",
     label, show(call("ENTITY::GET_ENTITY_POPULATION_TYPE", "h->i32", v)),
     show(call("ENTITY::IS_ENTITY_A_MISSION_ENTITY", "h->b", v)),
@@ -154,35 +160,42 @@ local function police_look()
   inspect()
 end
 
--- Shift + Page Down: takes the tracker off the vehicle you're in. Moses' gate checks the tracker slot
--- (VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE, slot 0x8C570222) several times a second and stays shut
--- for an advanced tracker (police cars carry one).
-local function drop_tracker()
+-- Shift + Page Down: gets the vehicle you're in ready for Moses, like "All Vehicle Unlock & Register" did.
+-- Takes the tracker off (Moses' gate stays shut for an advanced one), marks it stolen and not the player's, and
+-- lets it be resprayed. Refused on a vehicle the game knows as registered (decorator 0x05C88851).
+local function sprayable(v) return show(call("0x72A056E47F0055EC", "h->b", v)) end -- IS_VEHICLE_SPRAYABLE
+local function make_ready()
   local me = call("PLAYER::PLAYER_PED_ID", "->h")
   local v = valid(me) and call("PED::GET_VEHICLE_PED_IS_USING", "h,b->h", me, false) or nil
   if not valid(v) then
     pcall(vise.subtitle.show, "Anything Goes: get in the vehicle first", 3000)
     return
   end
-  local item = call("VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE", "h,u32->u32", v, 0x8C570222)
-  if type(item) == "number" then item = item % 0x100000000 end
-  if type(item) ~= "number" or item == 0 or item == 0xFFFFFFFF then
-    log("tracker: none on this vehicle")
-    pcall(vise.subtitle.show, "Anything Goes: this vehicle has no tracker", 3000)
+  if call("DECORATOR::DECOR_GET_BOOL", "h,i32->b", v, 0x05C88851) == true then
+    log("ready: refused, this vehicle is already registered")
+    pcall(vise.subtitle.show, "Anything Goes: already registered, nothing done", 3000)
     return
   end
-  call("VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE", "h,u32->", v, item)
+  local item = call("VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE", "h,u32->u32", v, 0x8C570222)
+  if type(item) == "number" then item = item % 0x100000000 end
+  local had = type(item) == "number" and item ~= 0 and item ~= 0xFFFFFFFF
+  if had then call("VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE", "h,u32->", v, item) end
+  local stolen, spray = show(call("VEHICLE::IS_VEHICLE_STOLEN", "h->b", v)), sprayable(v)
+  call("VEHICLE::SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER", "h,b->", v, false)
+  call("VEHICLE::SET_VEHICLE_IS_STOLEN", "h,b->", v, true)
+  call("0x83EC5DAEB55542D8", "h,b->", v, true) -- SET_CAN_RESPRAY_VEHICLE
   vise.wait(250)
-  local after = call("VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE", "h,u32->u32", v, 0x8C570222)
-  log(string.format("tracker: %08X taken off, slot now %s", item, show(after)))
-  pcall(vise.subtitle.show, "Anything Goes: tracker removed", 3000)
+  log(string.format("ready: vehicle %s, tracker %s, stolen %s -> %s, can be resprayed %s -> %s", cells(v),
+    had and string.format("%08X taken off", item) or "none", stolen,
+    show(call("VEHICLE::IS_VEHICLE_STOLEN", "h->b", v)), spray, sprayable(v)))
+  pcall(vise.subtitle.show, "Anything Goes: vehicle ready for Moses", 3000)
 end
 
-log("ready: Page Down inspects the vehicle (read-only), Ctrl + Page Down = police preset lab, Shift + Page Down = remove tracker")
+log("ready: Page Down inspects the vehicle (read-only), Ctrl + Page Down = police preset lab, Shift + Page Down = get ready for Moses")
 vise.on_tick(function()
   if vise.input.just_pressed(KEY) then
     local fn = inspect
-    if vise.input.is_down("CTRL") then fn = police_look elseif vise.input.is_down("SHIFT") then fn = drop_tracker end
+    if vise.input.is_down("CTRL") then fn = police_look elseif vise.input.is_down("SHIFT") then fn = make_ready end
     local ok, err = pcall(fn)
     if not ok then log("error: " .. tostring(err)) end
   end
