@@ -26,13 +26,17 @@ One thing at a time: goal 1 comes first.
 
 1. Install VISE 0.9.0 in your game folder.
 2. Copy `scripts/anything_goes_diag.luau` into `<game>/scripts/`. VISE hot-reloads it.
-3. Look for `diag:` lines in `<game>/vise.log`.
+3. Look for `AnythingGoes diag:` lines in `<game>/vise.log`.
 
 ## Rules for this project
 
 - No closed binaries from other mods: everything here is our own code, so it can be fixed.
 - No vehicle native is called while the game is loading or during a teleport (that's how another mod froze the game, see `docs/findings.md`).
 - Nothing touches the save directly.
+
+## Language
+
+Everything the mod shows or logs in game is in English, for compatibility.
 
 ## License
 
