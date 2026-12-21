@@ -1,0 +1,16 @@
+# build outputs
+build/
+*.dll
+*.asi
+*.pdb
+*.obj
+*.lib
+*.exp
+# logs and local game data
+*.log
+.data/
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

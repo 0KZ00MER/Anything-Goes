@@ -1,0 +1,48 @@
+# Findings
+
+Game: GTA VI PC 1.0.2.1 (Xbox Series build via Vodka), VISE 0.9.0. Notes from in-game tests.
+
+## Police vehicles can't be registered
+
+- A police Coquette (`coquette4`, model `0x96F79E5E3405B7E9`) goes through Moses' Register screen (price "Free") but **never shows up in Scooter Bros**, with a free slot available.
+- A civilian car registered the same way shows up everywhere. The block is police-specific.
+
+## Police status comes from the vehicle preset
+
+Read with `scripts/anything_goes_diag.luau`:
+
+| | Registered car (Mamba GT) | Civilian Coquette | Police Coquette |
+| --- | --- | --- | --- |
+| `VEHICLE::_IS_LAW_ENFORCEMENT_VEHICLE` | 0 | 0 | **1** |
+| `VEHICLE::_GET_PREDEFINED_VEHICLE_HASH(v, false)` | 0 | 0 | **`0xA5088879`** |
+| decorator `0x8966D371` | `0x9703CC21` | 0 | **`0xA5088879`** |
+| decorator `0x45EEBD7D` | set | set | set |
+| `ENTITY::_GET_INVENTORY_HASH_FROM_ENTITY` | `0x039094F0` | `0x039094F0` | `0x039094F0` (generic, not "owned") |
+| tracker slot | none | `ADVANCED_TRACKER` | `ADVANCED_TRACKER` |
+
+- `0xA5088879` is a **vehicle preset** (`_GET_VEHICLE_PRESET_MAKE_ITEM` returns `0x122368C7`), not a vehicle setup (`_BAKE_VEHICLE_SETUP_FROM_DATA` returns 0).
+- `VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH(civilian_coquette, 0xA5088879)` gives it the police decals and lightbar **and flips `_IS_LAW_ENFORCEMENT_VEHICLE` to 1**. The police flag follows the preset.
+- The preset also replaces the paint (black), clears the paint slots and adds the advanced tracker item back.
+- Adding paint items with `_ADD_MOD_ITEM_TO_VEHICLE(v, item, false)` after the preset didn't take (to be re-checked).
+
+## Workaround that already works
+
+1. Register a **civilian** Coquette at Moses.
+2. Apply the police preset (Ctrl + Page Down in the diag script).
+3. Store it, request it with Scooter Bros: **it comes back with the full police equipment** and stays registered.
+
+Side effects: mod shops refuse it afterwards (police flag), paint goes black, the advanced-tracker UI comes back (inactive).
+
+## Plan for the real fix: spoof the police flag
+
+`VEHICLE::_IS_LAW_ENFORCEMENT_VEHICLE`: hash `0x1A222320871FDED3`, handler RVA `0x04A89010`, impl RVA `0x04AA8490`.
+
+1. Diagnostic plugin: hook the handler (and the impl, which engine code may call directly) and log every call while the player presses Register at Moses and enters a mod shop.
+2. If the registration or the shop asks there: answer `false` for the player's vehicle only, near Moses / in a shop.
+3. If they don't ask through it, find where the preset's police trait is read instead.
+
+## Other notes
+
+- Registered cars carry decorator `0x8966D371` set to their setup/preset; Scooter Bros sets it on delivery (found by Real Garages VI).
+- **Don't call vehicle natives during loading.** `AVURKeyless.asi` (another mod) called `GET_CLOSEST_VEHICLE` every frame, faulted inside it while the game was loading (access violation reading `0x8`), and the game froze on a black screen at every launch. Vehicle natives take the game's vehicle script lock; a fault inside one leaves it held.
+- Mod item slots (1.0.2.1): `CHASSIS 0xD418625E`, `UTILITY 0xDAF5042E`, `PROPSET_EXTERIOR 0x232D2B5F`, `PROPSET_INTERIOR 0xAC89920D`, `INTERIOR_PROPSET 0x9E7C10CF`, `INTERIOR 0x216993EA`, `INTERIOR_ACCESSORIES 0xD628C6AD`, `CARGO 0xF225A922`, `ROOF 0xBC96A7E5`, `CONVERTIBLE_ROOF 0xA67FA144`, `BOOST 0xCF237743`, `TRACKER 0x8C570222`, `PAINT1..3 0xFDB508CB / 0x96853611 / 0x5A3D8325`. The police lightbar and decals are in none of these: still to find.
