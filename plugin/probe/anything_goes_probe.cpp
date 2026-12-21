@@ -195,6 +195,90 @@ bool game_in_front()
     return pid == GetCurrentProcessId();
 }
 
+// During a capture, every different call (arguments + answer) of the natives about vehicles, items and tags goes
+// to AnythingGoes_trace_<n>_calls.txt with its time. The tracer's ring is read twice a second, before it wraps.
+constexpr uint32_t kRing = 4096;
+constexpr uint32_t kCallSlots = 1u << 16;
+TraceEvent* g_ring = nullptr;
+uint64_t* g_call_seen = nullptr;
+uint32_t g_call_count = 0;
+uint64_t g_last_seq = 0, g_first_us = 0, g_missed = 0;
+double g_poll = 0;
+FILE* g_calls = nullptr;
+
+bool interesting(const TraceEvent& e)
+{
+    static const char* const kinds[] = {"VEHICLE::", "ITEMDATABASE::", "INVENTORY::", "DECORATOR::DECOR_GET",
+                                        "DECORATOR::DECOR_EXIST", "MISC::_QUERY_DATA", "ENTITY::_HAS_ENTITY_TAG",
+                                        "UIDATA", "DATABINDING", "UISTATE", "LOCALIZATION"};
+    if (!e.name[0]) return true;
+    for (const char* k : kinds)
+        if (!strncmp(e.name, k, strlen(k))) return true;
+    return false;
+}
+
+bool first_time(const TraceEvent& e)
+{
+    uint64_t key = e.hash;
+    auto mix = [&key](uint64_t v) { key = (key ^ v) * 1099511628211ull; key ^= key >> 31; };
+    for (uint32_t i = 0; i < 4 && i < e.arg_count; i++) mix(e.args[i]);
+    mix(e.result);
+    if (!key) key = 1;
+    if (g_call_count > kCallSlots / 2) return false;
+    for (uint32_t i = (uint32_t)key & (kCallSlots - 1);; i = (i + 1) & (kCallSlots - 1)) {
+        if (g_call_seen[i] == key) return false;
+        if (!g_call_seen[i]) {
+            g_call_seen[i] = key;
+            g_call_count++;
+            return true;
+        }
+    }
+}
+
+void poll_calls()
+{
+    if (!g_calls) return;
+    uint32_t n = g_tracer.snapshot_recent(g_tracer.ctx, g_ring, kRing);
+    for (uint32_t i = 0; i < n && i < kRing; i++) {
+        const TraceEvent& e = g_ring[i];
+        if (e.seq <= g_last_seq) continue;
+        if (g_last_seq && e.seq > g_last_seq + 1) g_missed += e.seq - g_last_seq - 1;
+        g_last_seq = e.seq;
+        if (!g_first_us) g_first_us = e.timestamp_us;
+        if (!interesting(e) || !first_time(e)) continue;
+        fprintf(g_calls, "%.2f\t0x%016llX\t%s\t", (double)(e.timestamp_us - g_first_us) / 1e6,
+                (unsigned long long)e.hash, e.name[0] ? e.name : "(unnamed)");
+        for (uint32_t a = 0; a < 4 && a < e.arg_count; a++) fprintf(g_calls, "%llX ", (unsigned long long)e.args[a]);
+        fprintf(g_calls, "\t%llX\n", (unsigned long long)e.result);
+    }
+}
+
+void open_calls()
+{
+    HANDLE heap = GetProcessHeap();
+    if (!g_ring) g_ring = (TraceEvent*)HeapAlloc(heap, 0, sizeof(TraceEvent) * kRing);
+    if (!g_call_seen) g_call_seen = (uint64_t*)HeapAlloc(heap, 0, sizeof(uint64_t) * kCallSlots);
+    if (!g_ring || !g_call_seen) return;
+    memset(g_call_seen, 0, sizeof(uint64_t) * kCallSlots);
+    g_call_count = 0;
+    g_last_seq = g_first_us = g_missed = 0;
+    g_poll = 0;
+    char path[MAX_PATH + 64];
+    snprintf(path, sizeof path, "%s\\AnythingGoes_trace_%d_calls.txt", g_game_dir, g_trace_n);
+    g_calls = fopen(path, "w");
+    if (g_calls) fprintf(g_calls, "seconds\thash\tname\targs\tresult\n");
+}
+
+void close_calls()
+{
+    if (!g_calls) return;
+    poll_calls();
+    fprintf(g_calls, "# %u different calls, %llu calls missed between two reads\n", g_call_count,
+            (unsigned long long)g_missed);
+    fclose(g_calls);
+    g_calls = nullptr;
+}
+
 void start_trace()
 {
     g_tracer.set_enabled(g_tracer.ctx, 0);
@@ -207,6 +291,7 @@ void start_trace()
     g_tracing = true;
     g_trace_time = 0;
     g_trace_n++;
+    open_calls();
     logf(VISE_LOG_INFO, "AnythingGoes probe: capture %d started (game hook %s). Page Up again to stop.", g_trace_n,
          st.game_hook_active ? "on" : "OFF - nothing will be captured");
 }
@@ -215,6 +300,7 @@ void stop_trace(const char* why)
 {
     g_tracer.set_enabled(g_tracer.ctx, 0);
     g_tracing = false;
+    close_calls();
     TraceStats st{};
     g_tracer.stats(g_tracer.ctx, &st);
     auto* rows = (TraceSummary*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(TraceSummary) * kSummaryRows);
@@ -254,6 +340,11 @@ void trace_tick(double dt)
     g_key_was_down = down;
     if (g_tracing) {
         g_trace_time += dt;
+        g_poll += dt;
+        if (g_poll >= 0.5) {
+            g_poll = 0;
+            poll_calls();
+        }
         if (pressed) stop_trace("Page Up");
         else if (g_trace_time >= kTraceMax) stop_trace("60 s limit");
     } else if (pressed) {
@@ -286,7 +377,6 @@ Watch g_watch[] = {
     {"has any tag", kTagRva, 2, nullptr, {}},
     {"model has any tag", 0x04A810D0, 0, nullptr, {}},
     {"is stolen", 0x04A8A8A0, 2, nullptr, {}},
-    {"preset hash", 0x04A85680, 2, nullptr, {}},
     {"model value", 0x04A86DB0, 0, nullptr, {}},
 };
 constexpr int kWatches = sizeof g_watch / sizeof g_watch[0];
@@ -298,6 +388,8 @@ struct Note {
     bool spoofed;
     int tag_count;
     uint32_t tags[kMaxTags];
+    int raw_count;  // first cells of the tag argument, when its layout wasn't understood
+    uint64_t raw[8];
 };
 constexpr int kNotes = 256;
 Note g_notes[kNotes];  // ring, under g_note_lock
@@ -372,6 +464,7 @@ uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
                 for (uint32_t i = 0; i < count; i++) n.tags[i] = (uint32_t)cells[i + 1];
             }
         }
+        if (!n.tag_count && read_memory(n.args[2], n.raw, sizeof n.raw)) n.raw_count = 8;
     }
     uint64_t r = g_watch[W].original(a, b, c, d);
     if (!ok || !ctx->result) return r;
@@ -406,11 +499,14 @@ void drain_notes()
         }
         char tags[kMaxTags * 9 + 16] = {};
         for (int i = 0, at = 0; i < n.tag_count; i++) at += snprintf(tags + at, sizeof tags - at, " %08X", n.tags[i]);
+        char raw[8 * 18 + 32] = {};
+        for (int i = 0, at = 0; i < n.raw_count; i++)
+            at += snprintf(raw + at, sizeof raw - at, "%s%llX", i ? " " : ", tag argument: ", (unsigned long long)n.raw[i]);
         const Watch& w = g_watch[n.watch];
         if (w.handle_cells == 2)
-            logf(VISE_LOG_INFO, "AnythingGoes probe: [%s] vehicle %llX -> %llX%s%s%s", w.what,
+            logf(VISE_LOG_INFO, "AnythingGoes probe: [%s] vehicle %llX -> %llX%s%s%s%s", w.what,
                  (unsigned long long)n.args[1], (unsigned long long)n.result, n.spoofed ? ", answered 0 instead" : "",
-                 n.tag_count ? ", tags asked:" : "", tags);
+                 n.tag_count ? ", tags asked:" : "", tags, raw);
         else
             logf(VISE_LOG_INFO, "AnythingGoes probe: [%s] %llX -> %llX", w.what, (unsigned long long)n.args[0],
                  (unsigned long long)n.result);
@@ -516,7 +612,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.3.0";
+const char kVersion[] = "0.4.0";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -573,7 +669,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.3.0: police check %s, vehicle questions watched, Ctrl + Page Up = tag spoof, Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.4.0: police check %s, vehicle questions watched, Ctrl + Page Up = tag spoof, Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }

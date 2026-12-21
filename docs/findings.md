@@ -52,7 +52,11 @@ Captured with the probe's Page Up tracer in front of Moses' garage (police Coque
 
 To test, one at a time:
 1. Shift + Page Down (diag script): tracker off, stolen, can be resprayed. **Result: still no Register, no Sell.** The car was already `stolen 1`, so stolen is not the cause. (The respray read-back stayed 0, but the native used to read it, `0x72A056E47F0055EC`, is named `_IS_VEHICLE_SLIDING` in VISE's map, so it proves nothing.)
-2. Ctrl + Page Up (probe 0.3.0): `_DOES_VEHICLE_HAVE_ANY_TAG` answers "no" for the marked vehicle only.
+2. Ctrl + Page Up (probe 0.3.0): `_DOES_VEHICLE_HAVE_ANY_TAG` answers "no" for the marked vehicle only. **Result: Register's "This vehicle cannot be registered" is gone.** Only "not enough garage space" was left. So Register is blocked by a **vehicle tag**, not by the police flag, and this native is where the game asks.
+
+Still open:
+- Does the car show up in Scooter Bros once registered this way? (No free slot during the test.)
+- Sell still says "This vehicle can't be sold", with the spoof on, and so does the registered Coquette with the police preset. Selling goes through another check.
 
 ## Plan for the real fix: spoof the police flag
 
