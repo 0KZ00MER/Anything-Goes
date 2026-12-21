@@ -55,7 +55,8 @@ To test, one at a time:
 2. Ctrl + Page Up (probe 0.3.0): `_DOES_VEHICLE_HAVE_ANY_TAG` answers "no" for the marked vehicle only. **Result: Register's "This vehicle cannot be registered" is gone.** Only "not enough garage space" was left. So Register is blocked by a **vehicle tag**, not by the police flag, and this native is where the game asks.
 
 Still open:
-- Does the car show up in Scooter Bros once registered this way? (No free slot during the test.)
+- With a free slot, the tag spoof gets a real police Coquette through Register, but it **doesn't show up in Scooter Bros** and the map calls it a temporary vehicle. Same as on the first day.
+- Working theory: the collection item. `VEHICLE::_GET_CURRENT_VEHICLE_ITEM` gives `0x40AAA8F5` for the police Coquette. Another item, `0xC5D61E8B`, has the same `GET_VEHICLE_MODEL_VALUE` and is probably the civilian Coquette (to be confirmed with Page Down in one). A civilian car registered first and turned into a police car afterwards does stay in the collection. Probe 0.5.0 gives the civilian item for the marked vehicle.
 - Sell still says "This vehicle can't be sold", with the spoof on, and so does the registered Coquette with the police preset. Selling goes through another check.
 
 ## Plan for the real fix: spoof the police flag

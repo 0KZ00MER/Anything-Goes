@@ -352,11 +352,11 @@ void trace_tick(double dt)
     }
 }
 
-// ---- watched vehicle questions + tag spoof ---------------------------------------------------------------------
+// ---- watched vehicle questions + spoof ---------------------------------------------------------------------
 // Each hook runs the game's own function first and notes the answer. A question is logged once per different
 // (vehicle, answer), so nothing has to be started by hand and the game doesn't slow down.
-// Ctrl + Page Up marks the vehicle you're in: from then on _DOES_VEHICLE_HAVE_ANY_TAG answers "no" for that one
-// vehicle only. Ctrl + Page Up again turns it off. Off at every start.
+// Ctrl + Page Up marks the vehicle you're in: from then on, for that one vehicle only, _DOES_VEHICLE_HAVE_ANY_TAG
+// answers "no" and _GET_CURRENT_VEHICLE_ITEM gives the civilian item (kItems). Ctrl + Page Up again turns it off. Off at every start.
 struct NativeCtx {  // the game's native call frame, build 1.0.2.1
     uint64_t* args;
     uint64_t* result;
@@ -364,7 +364,18 @@ struct NativeCtx {  // the game's native call frame, build 1.0.2.1
 };
 
 constexpr uint64_t kTagRva = 0x04A80E20;  // VEHICLE::_DOES_VEHICLE_HAVE_ANY_TAG(vehicle, tags)
+constexpr uint64_t kItemRva = 0x04A829C0;      // VEHICLE::_GET_CURRENT_VEHICLE_ITEM(vehicle)
+constexpr uint64_t kAddItemRva = 0x03E89270;   // INVENTORY::_INVENTORY_ADD_ITEM_BY_GUID(inventory, item)
 constexpr int kMaxTags = 12;
+
+// The game's collection knows a police car as another item than the civilian car of the same model. With the
+// spoof on, the marked vehicle gives its civilian item. Pairs are added as they are found in game.
+struct ItemPair {
+    uint32_t police, civilian;
+};
+constexpr ItemPair kItems[] = {
+    {0x40AAA8F5, 0xC5D61E8B},  // Coquette D10
+};
 
 struct Watch {
     const char* what;
@@ -378,6 +389,13 @@ Watch g_watch[] = {
     {"model has any tag", 0x04A810D0, 0, nullptr, {}},
     {"is stolen", 0x04A8A8A0, 2, nullptr, {}},
     {"model value", 0x04A86DB0, 0, nullptr, {}},
+    {"vehicle item", kItemRva, 2, nullptr, {}},
+    {"has all tags", 0x04A80DB0, 2, nullptr, {}},
+    {"store state", 0x04A95AA0, 2, nullptr, {}},
+    {"add to stored states", 0x04A7E690, 2, nullptr, {}},
+    {"add to stored vehicles", 0x04A7E700, 2, nullptr, {}},
+    {"update kept state", 0x04A96C00, 2, nullptr, {}},
+    {"add inventory item", kAddItemRva, 0, nullptr, {}},
 };
 constexpr int kWatches = sizeof g_watch / sizeof g_watch[0];
 
@@ -386,6 +404,7 @@ struct Note {
     uint64_t args[3];
     uint64_t result;
     bool spoofed;
+    uint32_t answered;  // what the game got instead
     int tag_count;
     uint32_t tags[kMaxTags];
     int raw_count;  // first cells of the tag argument, when its layout wasn't understood
@@ -466,12 +485,22 @@ uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
         }
         if (!n.tag_count && read_memory(n.args[2], n.raw, sizeof n.raw)) n.raw_count = 8;
     }
+    if (ok && g_watch[W].rva == kAddItemRva && ctx->arg_count >= 2 && read_memory(n.args[1], n.raw, sizeof n.raw))
+        n.raw_count = 8;
     uint64_t r = g_watch[W].original(a, b, c, d);
     if (!ok || !ctx->result) return r;
     n.result = *ctx->result;
     if (g_watch[W].rva == kTagRva && (uint32_t)n.result != 0 && is_marked(n.args[0], n.args[1])) {
         *ctx->result = 0;
         n.spoofed = true;
+    }
+    if (g_watch[W].rva == kItemRva && is_marked(n.args[0], n.args[1])) {
+        for (const ItemPair& p : kItems) {
+            if (p.police != (uint32_t)n.result) continue;
+            *ctx->result = (uint64_t)(int64_t)(int32_t)p.civilian;
+            n.spoofed = true;
+            n.answered = p.civilian;
+        }
     }
     if (g_watch[W].handle_cells == 0) n.args[1] = n.args[2] = 0;
     note(n);
@@ -501,15 +530,17 @@ void drain_notes()
         for (int i = 0, at = 0; i < n.tag_count; i++) at += snprintf(tags + at, sizeof tags - at, " %08X", n.tags[i]);
         char raw[8 * 18 + 32] = {};
         for (int i = 0, at = 0; i < n.raw_count; i++)
-            at += snprintf(raw + at, sizeof raw - at, "%s%llX", i ? " " : ", tag argument: ", (unsigned long long)n.raw[i]);
+            at += snprintf(raw + at, sizeof raw - at, "%s%llX", i ? " " : ", argument: ", (unsigned long long)n.raw[i]);
         const Watch& w = g_watch[n.watch];
+        char instead[32] = {};
+        if (n.spoofed) snprintf(instead, sizeof instead, ", answered %X instead", n.answered);
         if (w.handle_cells == 2)
             logf(VISE_LOG_INFO, "AnythingGoes probe: [%s] vehicle %llX -> %llX%s%s%s%s", w.what,
-                 (unsigned long long)n.args[1], (unsigned long long)n.result, n.spoofed ? ", answered 0 instead" : "",
+                 (unsigned long long)n.args[1], (unsigned long long)n.result, instead,
                  n.tag_count ? ", tags asked:" : "", tags, raw);
         else
-            logf(VISE_LOG_INFO, "AnythingGoes probe: [%s] %llX -> %llX", w.what, (unsigned long long)n.args[0],
-                 (unsigned long long)n.result);
+            logf(VISE_LOG_INFO, "AnythingGoes probe: [%s] %llX -> %llX%s", w.what, (unsigned long long)n.args[0],
+                 (unsigned long long)n.result, raw);
     }
 }
 
@@ -541,19 +572,19 @@ void mark_tick()
         AcquireSRWLockExclusive(&g_mark_lock);
         g_mark[0] = g_mark[1] = 0;
         ReleaseSRWLockExclusive(&g_mark_lock);
-        log_line(VISE_LOG_INFO, "AnythingGoes probe: tag spoof OFF");
+        log_line(VISE_LOG_INFO, "AnythingGoes probe: spoof OFF");
         return;
     }
     uint64_t v[2] = {};
     if (!player_vehicle(v)) {
-        log_line(VISE_LOG_INFO, "AnythingGoes probe: tag spoof: get in a vehicle first");
+        log_line(VISE_LOG_INFO, "AnythingGoes probe: spoof: get in a vehicle first");
         return;
     }
     AcquireSRWLockExclusive(&g_mark_lock);
     g_mark[0] = v[0];
     g_mark[1] = v[1];
     ReleaseSRWLockExclusive(&g_mark_lock);
-    logf(VISE_LOG_INFO, "AnythingGoes probe: tag spoof ON for vehicle %llX", (unsigned long long)v[1]);
+    logf(VISE_LOG_INFO, "AnythingGoes probe: spoof ON for vehicle %llX", (unsigned long long)v[1]);
 }
 
 template <int W>
@@ -612,7 +643,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.4.0";
+const char kVersion[] = "0.5.0";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -669,7 +700,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.4.0: police check %s, vehicle questions watched, Ctrl + Page Up = tag spoof, Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.5.0: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }

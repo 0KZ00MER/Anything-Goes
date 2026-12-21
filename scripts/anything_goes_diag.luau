@@ -83,6 +83,9 @@ local function inspect()
     show(call("ENTITY::_GET_LINKED_INTERACTION_HASH_OF_ENTITY", "h->u32", v)),
     show(call("INVENTORY::_INVENTORY_CAN_VEHICLE_HAVE_INVENTORY", "h->b", v)),
     show(call("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_VEHICLE", "h->i32", v))))
+  log(string.format("%s collection item %s, make item %s", label,
+    show(call("VEHICLE::_GET_CURRENT_VEHICLE_ITEM", "h->u32", v)),
+    show(call("VEHICLE::_GET_VEHICLE_FITTED_MAKE_ITEM", "h->u32", v))))
   local decs = {}
   for _, d in ipairs(DECORS) do
     local has = call("DECORATOR::DECOR_EXIST_ON", "h,i32->b", v, s32(d[1]))
