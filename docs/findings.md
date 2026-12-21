@@ -51,7 +51,7 @@ Captured with the probe's Page Up tracer in front of Moses' garage (police Coque
 - With "All Vehicle Unlock & Register" installed, the same car did reach Register. That mod also marked the car stolen, set `SET_CAN_RESPRAY_VEHICLE` and answered "no" to `_DOES_VEHICLE_HAVE_ANY_TAG` at Moses. Our car was `stolen 0`.
 
 To test, one at a time:
-1. Shift + Page Down (diag script): tracker off, stolen, can be resprayed.
+1. Shift + Page Down (diag script): tracker off, stolen, can be resprayed. **Result: still no Register, no Sell.** The car was already `stolen 1`, so stolen is not the cause. (The respray read-back stayed 0, but the native used to read it, `0x72A056E47F0055EC`, is named `_IS_VEHICLE_SLIDING` in VISE's map, so it proves nothing.)
 2. Ctrl + Page Up (probe 0.3.0): `_DOES_VEHICLE_HAVE_ANY_TAG` answers "no" for the marked vehicle only.
 
 ## Plan for the real fix: spoof the police flag
