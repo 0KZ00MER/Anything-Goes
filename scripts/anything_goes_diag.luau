@@ -154,11 +154,36 @@ local function police_look()
   inspect()
 end
 
-log("ready: Page Down inspects the vehicle (read-only), Ctrl + Page Down = police preset lab")
+-- Shift + Page Down: takes the tracker off the vehicle you're in. Moses' gate checks the tracker slot
+-- (VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE, slot 0x8C570222) several times a second and stays shut
+-- for an advanced tracker (police cars carry one).
+local function drop_tracker()
+  local me = call("PLAYER::PLAYER_PED_ID", "->h")
+  local v = valid(me) and call("PED::GET_VEHICLE_PED_IS_USING", "h,b->h", me, false) or nil
+  if not valid(v) then
+    pcall(vise.subtitle.show, "Anything Goes: get in the vehicle first", 3000)
+    return
+  end
+  local item = call("VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE", "h,u32->u32", v, 0x8C570222)
+  if type(item) == "number" then item = item % 0x100000000 end
+  if type(item) ~= "number" or item == 0 or item == 0xFFFFFFFF then
+    log("tracker: none on this vehicle")
+    pcall(vise.subtitle.show, "Anything Goes: this vehicle has no tracker", 3000)
+    return
+  end
+  call("VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE", "h,u32->", v, item)
+  vise.wait(250)
+  local after = call("VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE", "h,u32->u32", v, 0x8C570222)
+  log(string.format("tracker: %08X taken off, slot now %s", item, show(after)))
+  pcall(vise.subtitle.show, "Anything Goes: tracker removed", 3000)
+end
+
+log("ready: Page Down inspects the vehicle (read-only), Ctrl + Page Down = police preset lab, Shift + Page Down = remove tracker")
 vise.on_tick(function()
   if vise.input.just_pressed(KEY) then
-    local lab = vise.input.is_down("CTRL")
-    local ok, err = pcall(lab and police_look or inspect)
+    local fn = inspect
+    if vise.input.is_down("CTRL") then fn = police_look elseif vise.input.is_down("SHIFT") then fn = drop_tracker end
+    local ok, err = pcall(fn)
     if not ok then log("error: " .. tostring(err)) end
   end
 end)

@@ -33,6 +33,16 @@ Read with `scripts/anything_goes_diag.luau`:
 
 Side effects: mod shops refuse it afterwards (police flag), paint goes black, the advanced-tracker UI comes back (inactive).
 
+## Moses' gate: the tracker
+
+Captured with the probe's Page Up tracer in front of Moses' garage (police Coquette, gate stays shut):
+
+- `VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE(vehicle, TRACKER 0x8C570222)` is called about 6 times a second and returns `0xBCD8A25F` (`ADVANCED_TRACKER`). Moses only takes advanced trackers off after chapter 4, so the gate stays shut.
+- Also polled: `DECORATOR::DECOR_EXIST_ON(vehicle, 0x4B4CB035)` (0) and `VEHICLE::_DOES_VEHICLE_HAVE_ANY_TAG` (0).
+- `VEHICLE::_IS_LAW_ENFORCEMENT_VEHICLE` is **not** called by the gate.
+- Removing the tracker item (`_REMOVE_MOD_ITEM_FROM_VEHICLE`) is what let the police Coquette in earlier. Shift + Page Down in the diag script does it.
+- Driving a registered police-preset car past police: no reaction. The police don't care about the police flag of a car you own.
+
 ## Plan for the real fix: spoof the police flag
 
 `VEHICLE::_IS_LAW_ENFORCEMENT_VEHICLE`: hash `0x1A222320871FDED3`, handler RVA `0x04A89010`, impl RVA `0x04AA8490`.
