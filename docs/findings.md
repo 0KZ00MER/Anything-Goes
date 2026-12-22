@@ -57,7 +57,20 @@ To test, one at a time:
 Still open:
 - With a free slot, the tag spoof gets a real police Coquette through Register, but it **doesn't show up in Scooter Bros** and the map calls it a temporary vehicle. Same as on the first day.
 - Working theory: the collection item. `VEHICLE::_GET_CURRENT_VEHICLE_ITEM` gives `0x40AAA8F5` for the police Coquette. Another item, `0xC5D61E8B`, has the same `GET_VEHICLE_MODEL_VALUE` and is probably the civilian Coquette (to be confirmed with Page Down in one). A civilian car registered first and turned into a police car afterwards does stay in the collection. Probe 0.5.0 gives the civilian item for the marked vehicle.
-- Sell still says "This vehicle can't be sold", with the spoof on, and so does the registered Coquette with the police preset. Selling goes through another check.
+- Sell still says "This vehicle can't be sold", with the spoof on, and so does the registered Coquette with the police preset. Selling goes through another check. (It worked later the same night, see below.)
+
+## It works: a stolen police Coquette in the collection (2026-12-22, probe 0.6.0)
+
+A real police Coquette taken from the street, registered at Moses, shows up in Scooter Bros and is delivered with its police version (`_GET_CURRENT_VEHICLE_ITEM` = `0x40AAA8F5`). Steps: tracker off (Shift + Page Down), spoof on (Ctrl + Page Up), Register. What the log shows, in order:
+
+1. `_DOES_VEHICLE_HAVE_ANY_TAG` -> 1, answered **0**. Without it: "This vehicle cannot be registered".
+2. `_GET_CURRENT_VEHICLE_ITEM` -> `40AAA8F5`, answered **`C5D61E8B`** (civilian Coquette). Without it the car ends up as a "temporary vehicle".
+3. `_INVENTORY_COMMIT_ITEM_CHANGE`, `_INVENTORY_SET_TRANSACTION_INFO`: the entry is created.
+4. `_SET_ITEM_FOR_ENTITY`: the car is linked to its new entry. The next delivery links the new car to that same entry.
+
+Both answers are needed only while registering. Selling police vehicles was also reported to work in the same session; which check changed isn't known yet.
+
+To do: civilian items for the other police models (Page Down in the police version, then in the civilian one), and what to do with police-only models.
 
 ## How the game keeps registered vehicles
 
