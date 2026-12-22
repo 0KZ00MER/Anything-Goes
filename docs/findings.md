@@ -104,7 +104,15 @@ The engine levels are listed, clicking one does nothing for the player. What the
 3. On the click the script reads the price of `165D7228` (`_ITEMDATABASE_GET_ACQUIRE_COSTS_COUNT`, `..._BY_INDEX`, price modifiers), the player's money, and the kit's place in the car's own entry (`_ITEMDATABASE_GET_DEFAULT_ITEM_SLOT` -> `A1212100`, `INVENTORY_GET_CHILDREN_IN_SLOT_COUNT` -> 0).
 4. Then nothing: no `_INVENTORY_COMMIT_ITEM_CHANGE`, no `_INVENTORY_SET_TRANSACTION_INFO`. **The purchase is dropped before it starts.**
 
-No tag question comes up at the click, so this is another kind of check. Next: the same capture with a normal car whose upgrade does go through, to see where the two part ways.
+No tag question comes up at the click, so this is another kind of check.
+
+Compared with a civilian Coquette D10 whose engine level (`E76C57BE`, $7,200) was bought in full:
+
+- Same start for both: preview, price, wallet.
+- The Coquette then goes straight to `_INVENTORY_VALIDATE_ITEM_LIST`, `_INVENTORY_CREATE_ITEM_COLLECTION_BY_SLOT`, `_INVENTORY_SET_TRANSACTION_ITEM_COLLECTION_INFO`, `_INVENTORY_APPLY_ITEM_COLLECTION`, and pays.
+- The Marshall takes another branch: the script looks for the kit it thinks is fitted (`FB44BBF7`) in the car's own inventory entry (slot `A1212100`), finds **0**, prepares `165D7228` for the same slot, and stops.
+
+**Not a clean comparison:** no entry was ever linked to that Coquette, so it was most likely not registered, while the Marshall is. The branch may belong to every registered car. Needed: a registered civilian car buying an engine level.
 
 The police Coquette has fewer options than the civilian one, and its card says "Specialist: None" where the civilian one has a specialist. Not captured yet.
 
