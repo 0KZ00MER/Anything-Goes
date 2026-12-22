@@ -4,7 +4,7 @@
 
 Steal a police vehicle in **GTA VI on PC**, register it at Moses' garage and keep it. Scooter Bros delivers it with its police look, and you can sell it like any other car.
 
-Single-player mod for game build **1.0.2.1** (Xbox Series build run through Vodka), built on **[VISE](https://github.com/letilav0/vise)** 0.9.0.
+Single-player mod for game build **1.0.2.1** (Xbox Series build run through Vodka, tested on 0.9.0), built on **[VISE](https://github.com/letilav0/vise)** 0.9.0.
 
 ## How to use it
 
@@ -16,9 +16,9 @@ The agency or county doesn't matter: it's only the livery.
 
 ## Install
 
-1. Install VISE 0.9.0 in your game folder.
+1. Install VISE 0.9.0 in the folder that contains `vodka.exe`.
 2. **Back up your save.**
-3. Unzip `AnythingGoes-1.0.0.zip` into the game folder. It adds `plugins/anything_goes.asi` and `scripts/anything_goes.luau`.
+3. Unzip `AnythingGoes-1.0.0.zip` into the folder that contains `vodka.exe`. It adds `plugins/anything_goes.asi` and `scripts/anything_goes.luau`.
 4. Restart the game.
 
 To uninstall, delete these two files. Sell your registered police vehicles first: we haven't tested what happens to them without the mod.
@@ -27,8 +27,8 @@ To uninstall, delete these two files. Sell your registered police vehicles first
 
 | | |
 | --- | --- |
-| **Tested in game** | Invetero Coquette D10, Vapid Lowline, Vapid Montagne |
-| **Should work, not tested yet** | '07 Bravado Buffalo, '19 Bravado Buffalo, '95 Bravado Bison 900, '98 Declasse Burrito, Bravado Bison 1800, Bravado Gauntlet Hellfire, Declasse Granger, Dinka Verus, Dundreary Landstalker XL, Mer-Can Blast, Pegassi Tempesta, Vapid Aleutian, Vapid Stanier G2, Western Sovereign 107 |
+| **Tested in game** | Invetero Coquette D10, Vapid Lowline, Vapid Montagne, Vapid Stanier G2 |
+| **Should work, not tested yet** | '07 Bravado Buffalo, '19 Bravado Buffalo, '95 Bravado Bison 900, '98 Declasse Burrito, Bravado Bison 1800, Bravado Gauntlet Hellfire, Declasse Granger, Dinka Verus, Dundreary Landstalker XL, Mer-Can Blast, Pegassi Tempesta, Vapid Aleutian, Western Sovereign 107 |
 | **Can't be kept yet** | '92 Mammoth Patriot, '99 Interstate Stockade, Airgator Airboat 09, Brute Police Riot, Buckingham Police Maverick, Decker Crake, Dingus Como, Dingus Garda, Hauners Brigade, L35P, Rugger Rhode |
 
 The last group has no civilian version in the game that the garage would accept, so the mod refuses them. Details in [`docs/police-vehicles.md`](docs/police-vehicles.md).

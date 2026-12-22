@@ -21,9 +21,9 @@ Every vehicle kit with the `police` tag (`0x79FBB0C5`), read from the game's own
 | Mer-Can Blast | `blast` | `0x4990D39E` | `0x49A3D05B` | 25 / 36 | no |
 | Pegassi Tempesta | `tempesta` | `0xBADBDC96` | `0xC26DB349` | 7 / 144 | no |
 | Vapid Aleutian | `aleutian` | `0x186742C0` | `0xDA5C6966` | 6 / 54 | no |
-| Vapid Lowline | `lowline` | `0x5542604E` | `0xA547B790` | 34 / 104 | registered, delivery not checked yet |
+| Vapid Lowline | `lowline` | `0x5542604E` | `0xA547B790` | 34 / 104 | registered, sold |
 | Vapid Montagne | `montagne` | `0x3EB95635` | `0x9B6022CF` | 51 / 99 | registered, delivered |
-| Vapid Stanier G2 | `stanierg2` | `0xE94C8542` | `0x4F76927A` | 70 / 115 | no |
+| Vapid Stanier G2 | `stanierg2` | `0xE94C8542` | `0x4F76927A` | 70 / 115 | registered, delivered (1.0.0, Vodka 0.9.0) |
 | Western Sovereign 107 | `sovereign107` | `0x685CBD1E` | `0x6C8CF20D` | 22 / 84 | no |
 
 ## Not yet: no civilian kit
