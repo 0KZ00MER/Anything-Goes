@@ -89,9 +89,11 @@ Tag names are lowercase joaat hashes. The tag list is a script array: count at +
 | `0xD21F1E31` | unknown | mod shop |
 | `0xCD9A9A65`, `0x6910F770`, `0x41F5C8C8` | `motorcycle`, `boat`, unknown | asked about street cars |
 | `0xAD0E5E09` | probably `no_storage` | when a registered car is brought out |
-| `0x51989E3E` | unknown | when a registered car is brought out |
+| `0x51989E3E` | unknown, 1 on the Marshall, 0 on the Mamba GT | when a registered car is brought out, probably the mod shop too |
 
-Probe 0.7.0 answered "no" to every tag question, so it also hid `no_storage` on the Mamba GT, which isn't a lock. 0.7.1 only answers for `police`, `emergency` and `0xD21F1E31`.
+The registered Marshall (monster truck, model `0x218ED6596DF2B209`) had been refused by the off-road shop ("can't be modified"). With probe 0.7.0 it gets in. The only answer the probe changed on it is `0x51989E3E` (1 -> 0), so that tag is most likely its lock. The log keeps one line per different answer, so the shop's own question isn't separated from the one asked at delivery.
+
+Probe 0.7.0 answered "no" to every tag question, so it also hid `no_storage` on the Mamba GT, which isn't a lock. 0.7.1 only answered for `police`, `emergency` and `0xD21F1E31`; 0.8.1 adds `0x51989E3E`.
 
 ## Collection items per model
 

@@ -403,6 +403,7 @@ constexpr uint32_t kLockTags[] = {
     0x79FBB0C5,  // joaat("police"), asked by Moses' Register
     0x71F14BE8,  // joaat("emergency"), asked by Moses' Register
     0xD21F1E31,  // asked by the mod shop, name unknown
+    0x51989E3E,  // set on the Marshall (monster truck), name unknown: also asked when a car is brought out
 };
 
 struct Watch {
@@ -743,7 +744,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.8.0";
+const char kVersion[] = "0.8.1";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -800,7 +801,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.8.0: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, registered vehicles spoofed by themselves, Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.8.1: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, registered vehicles spoofed by themselves, Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }

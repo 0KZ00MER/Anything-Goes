@@ -5,7 +5,7 @@
 A vehicle mod for **GTA VI on PC** (build 1.0.2.1, Xbox Series build run through Vodka) built on **[VISE](https://github.com/letilav0/vise)**.
 The goal: remove the game's "you can't have this one" locks on vehicles.
 
-**Status: research, first success.** A stolen police Coquette D10 can be registered, kept, delivered with its police look and taken to a mod shop. Other police models are next. Nothing here is packaged for players yet. Back up your saves before trying anything.
+**Status: research, first success.** A stolen police Coquette D10 can be registered, kept, delivered with its police look and taken to a mod shop. A registered monster truck gets into the off-road shop too. Other police models are next. Nothing here is packaged for players yet. Back up your saves before trying anything.
 
 ## Goals
 
