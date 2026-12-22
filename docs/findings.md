@@ -95,6 +95,19 @@ The registered Marshall (monster truck, model `0x218ED6596DF2B209`) had been ref
 
 Probe 0.7.0 answered "no" to every tag question, so it also hid `no_storage` on the Mamba GT, which isn't a lock. 0.7.1 only answered for `police`, `emergency` and `0xD21F1E31`; 0.8.1 adds `0x51989E3E`.
 
+### Marshall in the mod shop: upgrades shown, never bought (capture, 2026-12-22)
+
+The engine levels are listed, clicking one does nothing for the player. What the scripts do:
+
+1. The levels are kits: `40EA4741`, `FB44BBF7`, `EC0F1D8C`, `165D7228`.
+2. Going over a level swaps the real parts on the car (`_REMOVE_MOD_ITEM_FROM_VEHICLE` / `_ADD_MOD_ITEM_TO_VEHICLE`, about 10 to 15 items): a preview, and it is applied.
+3. On the click the script reads the price of `165D7228` (`_ITEMDATABASE_GET_ACQUIRE_COSTS_COUNT`, `..._BY_INDEX`, price modifiers), the player's money, and the kit's place in the car's own entry (`_ITEMDATABASE_GET_DEFAULT_ITEM_SLOT` -> `A1212100`, `INVENTORY_GET_CHILDREN_IN_SLOT_COUNT` -> 0).
+4. Then nothing: no `_INVENTORY_COMMIT_ITEM_CHANGE`, no `_INVENTORY_SET_TRANSACTION_INFO`. **The purchase is dropped before it starts.**
+
+No tag question comes up at the click, so this is another kind of check. Next: the same capture with a normal car whose upgrade does go through, to see where the two part ways.
+
+The police Coquette has fewer options than the civilian one, and its card says "Specialist: None" where the civilian one has a specialist. Not captured yet.
+
 ## Collection items per model
 
 | Model | Civilian item | Police item |
