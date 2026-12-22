@@ -68,7 +68,9 @@ A real police Coquette taken from the street, registered at Moses, shows up in S
 3. `_INVENTORY_COMMIT_ITEM_CHANGE`, `_INVENTORY_SET_TRANSACTION_INFO`: the entry is created.
 4. `_SET_ITEM_FOR_ENTITY`: the car is linked to its new entry. The next delivery links the new car to that same entry.
 
-Both answers are needed only while registering. Selling police vehicles was also reported to work in the same session; which check changed isn't known yet.
+Both answers are needed only while registering. Selling, same session, at Moses with the spoofed police Coquette in the garage: the older Coquette (registered as a civilian, police preset added afterwards) was sold, and the newly registered one was offered for sale too. Both had been refused earlier, when the spoof only hid the tags or was off.
+
+Guess, not tested: Moses judges the car you drove in with, and refuses the whole Sell menu when it's a police car. The older Coquette itself was never spoofed, so its own police look didn't stop the sale. To check: sell a police car after driving in with a civilian one and the spoof off.
 
 To do: civilian items for the other police models (Page Down in the police version, then in the civilian one), and what to do with police-only models.
 
