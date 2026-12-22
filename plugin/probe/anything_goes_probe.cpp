@@ -5,8 +5,8 @@
 // who asked (module + offset of the caller) and how many times, so that we can see which game systems ask
 // "is this a police vehicle?" (Moses' Register screen, mod shops, police reactions...).
 //
-// Page Up (game in front): starts a capture of every native the game's scripts call, with VISE's own native
-// tracer; Page Up again (or 60 s) stops it and writes the summary to AnythingGoes_trace_<n>.txt in the game
+// Ctrl + Shift + Page Up (game in front): starts a capture of every native the game's scripts call, with VISE's own native
+// tracer; the same keys again (or 60 s) stops it and writes the summary to AnythingGoes_trace_<n>.txt in the game
 // folder (and the last events to AnythingGoes_trace_<n>_events.jsonl). Used to see what a game script asks
 // when, say, Moses refuses a vehicle: capture once doing nothing, once doing the action, and compare.
 //
@@ -164,12 +164,12 @@ void find_tracer()
     HMODULE core = GetModuleHandleA("vise_core.dll");
     auto get = core ? (GetTracerFn)(void*)GetProcAddress(core, "vise_core_get_native_tracer_bridge") : nullptr;
     if (!get) {
-        log_line(VISE_LOG_WARN, "AnythingGoes probe: VISE's native tracer is not available, Page Up capture off");
+        log_line(VISE_LOG_WARN, "AnythingGoes probe: VISE's native tracer is not available, capture off");
         return;
     }
     TracerApi api{};
     if (!get(&api, sizeof api) || api.version != 1 || api.size < sizeof api) {
-        log_line(VISE_LOG_WARN, "AnythingGoes probe: VISE's native tracer has another version, Page Up capture off");
+        log_line(VISE_LOG_WARN, "AnythingGoes probe: VISE's native tracer has another version, capture off");
         return;
     }
     g_tracer = api;
@@ -292,7 +292,7 @@ void start_trace()
     g_trace_time = 0;
     g_trace_n++;
     open_calls();
-    logf(VISE_LOG_INFO, "AnythingGoes probe: capture %d started (game hook %s). Page Up again to stop.", g_trace_n,
+    logf(VISE_LOG_INFO, "AnythingGoes probe: capture %d started (game hook %s). Ctrl + Shift + Page Up again to stop.", g_trace_n,
          st.game_hook_active ? "on" : "OFF - nothing will be captured");
 }
 
@@ -335,7 +335,8 @@ void stop_trace(const char* why)
 void trace_tick(double dt)
 {
     if (!g_tracer_ok) return;
-    bool down = (GetAsyncKeyState(VK_PRIOR) & 0x8000) != 0 && !(GetAsyncKeyState(VK_CONTROL) & 0x8000) && game_in_front();
+    bool down = (GetAsyncKeyState(VK_PRIOR) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000) &&
+                (GetAsyncKeyState(VK_SHIFT) & 0x8000) && game_in_front();
     bool pressed = down && !g_key_was_down;
     g_key_was_down = down;
     if (g_tracing) {
@@ -345,7 +346,7 @@ void trace_tick(double dt)
             g_poll = 0;
             poll_calls();
         }
-        if (pressed) stop_trace("Page Up");
+        if (pressed) stop_trace("key");
         else if (g_trace_time >= kTraceMax) stop_trace("60 s limit");
     } else if (pressed) {
         start_trace();
@@ -355,8 +356,8 @@ void trace_tick(double dt)
 // ---- watched vehicle questions + spoof ---------------------------------------------------------------------
 // Each hook runs the game's own function first and notes the answer. A question is logged once per different
 // (vehicle, answer), so nothing has to be started by hand and the game doesn't slow down.
-// Ctrl + Page Up marks the vehicle you're in: from then on, for that one vehicle only, _DOES_VEHICLE_HAVE_ANY_TAG
-// answers "no" and _GET_CURRENT_VEHICLE_ITEM gives the civilian item (kModels). Ctrl + Page Up again turns it off. Off at every start.
+// Page Down marks the vehicle you're in: from then on, for that one vehicle only, _DOES_VEHICLE_HAVE_ANY_TAG answers
+// "no" and _GET_CURRENT_VEHICLE_ITEM gives the civilian item (kPolice). Off at every start.
 struct NativeCtx {  // the game's native call frame, build 1.0.2.1
     uint64_t* args;
     uint64_t* result;
@@ -373,27 +374,50 @@ constexpr uint64_t kTransactionRva = 0x03E8B290;  // INVENTORY::_INVENTORY_SET_T
 constexpr uint64_t kLinkRva = 0x03E90980;      // INVENTORY::_SET_ITEM_FOR_ENTITY(inventory, entity, item)
 constexpr int kMaxTags = 12;
 
-// The game's collection knows a police car as another item than the civilian car of the same model, and every
-// police livery (city, county, state...) may have its own. The model is the same for all of them, so the civilian
-// item is looked up by model, and only for vehicles the game itself calls police vehicles.
-constexpr uint64_t kModelRva = 0x03C0A460;  // ENTITY::GET_ENTITY_MODEL(entity)
-struct Model {
-    uint64_t model;
-    uint32_t civilian;
+// A vehicle's item is its mod kit. A police car has another kit than the civilian car of the same model, and the
+// collection only keeps the civilian one. This is every kit with the "police" tag in the game's own list (367 kits,
+// build 1.0.2.1, docs/police-vehicles.md); one kit per model covers all its agencies and liveries.
+struct Police {
+    uint32_t kit;
+    uint32_t civilian;  // 0 = the game has no civilian version of it: it can't be kept yet
     const char* name;
 };
-constexpr Model kModels[] = {
-    {0x96F79E5E3405B7E9, 0xC5D61E8B, "Coquette D10"},
-    {0x006FB8715D528CAE, 0xE61A7EEB, "Buffalo '19"},
+constexpr Police kPolice[] = {
+    {0xF2ECAA9D, 0x8FC5D841, "'07 Bravado Buffalo"},
+    {0xD5B0C1FB, 0xE61A7EEB, "'19 Bravado Buffalo"},
+    {0xD64503B7, 0x55A7A961, "'95 Bravado Bison 900"},
+    {0x07EF3140, 0xB662C1F3, "'98 Declasse Burrito"},
+    {0x70612BE3, 0xB15D46FF, "Bravado Bison 1800"},
+    {0x672D55BC, 0x90680C90, "Bravado Gauntlet Hellfire"},
+    {0xEFA1BC7E, 0x1456E9C9, "Declasse Granger"},
+    {0x0CC920FF, 0xAB6613EB, "Dinka Verus"},
+    {0xFA0FA8ED, 0x31976EFF, "Dundreary Landstalker XL"},
+    {0x40AAA8F5, 0xC5D61E8B, "Invetero Coquette D10"},
+    {0x4990D39E, 0x49A3D05B, "Mer-Can Blast"},
+    {0xBADBDC96, 0xC26DB349, "Pegassi Tempesta"},
+    {0x186742C0, 0xDA5C6966, "Vapid Aleutian"},
+    {0x5542604E, 0xA547B790, "Vapid Lowline"},
+    {0x3EB95635, 0x9B6022CF, "Vapid Montagne"},
+    {0xE94C8542, 0x4F76927A, "Vapid Stanier G2"},
+    {0x685CBD1E, 0x6C8CF20D, "Western Sovereign 107"},
+    {0x4AA3E1C7, 0, "'92 Mammoth Patriot"},
+    {0x9E5792E8, 0, "'99 Interstate Stockade"},
+    {0x015A4C8B, 0, "Airgator Airboat 09"},
+    {0x9A153EB0, 0, "Brute Police Riot"},
+    {0x0F10E079, 0, "Buckingham Police Maverick"},
+    {0xAA075CF9, 0, "Decker Crake"},
+    {0x7E85FC82, 0, "Dingus Como"},
+    {0x6E7BB6C7, 0, "Dingus Garda"},
+    {0x96948428, 0, "Hauners Brigade"},
+    {0x24746B27, 0, "L35P"},
+    {0x713D7D65, 0, "Rugger Rhode"},
 };
 
-// Asks one of the game's own natives about a vehicle, from inside a call the game is making about that vehicle.
-uint64_t ask(HandlerFn handler, uint64_t e0, uint64_t e1)
+const Police* find_police(uint32_t kit)
 {
-    uint64_t args[4] = {e0, e1, 0, 0}, result[4] = {};
-    NativeCtx c{args, result, 2, 0};
-    handler((uint64_t)&c, 0, 0, 0);
-    return result[0];
+    for (const Police& p : kPolice)
+        if (p.kit == kit) return &p;
+    return nullptr;
 }
 
 // Tags that lock a vehicle out of Register or of a mod shop. For your registered vehicles only a question made of
@@ -439,7 +463,6 @@ struct Note {
     uint64_t result;
     bool spoofed;
     uint32_t answered;  // what the game got instead
-    uint64_t unknown_model;  // a police vehicle whose civilian item isn't known yet
     int tag_count;
     uint32_t tags[kMaxTags];
     int raw_count;  // first cells of the tag argument, when its layout wasn't understood
@@ -582,21 +605,11 @@ uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
         n.spoofed = true;
     }
     if (g_watch[W].rva == kItemRva && spoof_level(n.args[0], n.args[1])) {
-        const bool police = g_original && (uint8_t)ask(g_original, n.args[0], n.args[1]) != 0;
-        if (police) {
-            const uint64_t model = ask((HandlerFn)(g_base + kModelRva), n.args[0], n.args[1]);
-            bool known = false;
-            for (const Model& m : kModels) {
-                if (m.model != model) continue;
-                known = true;
-                if (m.civilian == (uint32_t)n.result) break;
-                *ctx->result = (uint64_t)(int64_t)(int32_t)m.civilian;
-                n.spoofed = true;
-                n.answered = m.civilian;
-            }
-            if (!known) {
-                n.unknown_model = model;
-            }
+        const Police* p = find_police((uint32_t)n.result);
+        if (p && p->civilian) {
+            *ctx->result = (uint64_t)(int64_t)(int32_t)p->civilian;
+            n.spoofed = true;
+            n.answered = p->civilian;
         }
     }
     if (g_watch[W].handle_cells == 0) n.args[1] = n.args[2] = 0;
@@ -629,10 +642,6 @@ void drain_notes()
         for (int i = 0, at = 0; i < n.raw_count; i++)
             at += snprintf(raw + at, sizeof raw - at, "%s%llX", i ? " " : ", argument: ", (unsigned long long)n.raw[i]);
         const Watch& w = g_watch[n.watch];
-        if (n.unknown_model)
-            logf(VISE_LOG_WARN, "AnythingGoes probe: no civilian item known for police model %016llX (item %08X): "
-                                "it can't be kept in the collection yet", (unsigned long long)n.unknown_model,
-                 (uint32_t)n.result);
         char instead[32] = {};
         if (n.spoofed) snprintf(instead, sizeof instead, ", answered %X instead", n.answered);
         if (w.handle_cells == 2)
@@ -663,29 +672,47 @@ bool player_vehicle(uint64_t out[2])
     return out[0] || out[1];
 }
 
+void set_mark(uint64_t a, uint64_t b)
+{
+    AcquireSRWLockExclusive(&g_mark_lock);
+    g_mark[0] = a;
+    g_mark[1] = b;
+    ReleaseSRWLockExclusive(&g_mark_lock);
+}
+
+// Page Down alone: the vehicle you're in becomes the marked one (pressing it again changes nothing). The Luau script
+// anything_goes.luau listens to the same key, does the rest of the preparation and shows the message.
+// Ctrl + Page Up: marked vehicle off.
 void mark_tick()
 {
-    bool down = (GetAsyncKeyState(VK_PRIOR) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000) && game_in_front();
-    bool pressed = down && !g_mark_key_down;
+    const bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0, shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+    const bool on = (GetAsyncKeyState(VK_NEXT) & 0x8000) != 0 && !ctrl && !shift;
+    const bool off = (GetAsyncKeyState(VK_PRIOR) & 0x8000) != 0 && ctrl && !shift;
+    const bool down = (on || off) && game_in_front();
+    const bool pressed = down && !g_mark_key_down;
     g_mark_key_down = down;
     if (!pressed) return;
-    if (g_mark[0] || g_mark[1]) {  // only this thread writes it
-        AcquireSRWLockExclusive(&g_mark_lock);
-        g_mark[0] = g_mark[1] = 0;
-        ReleaseSRWLockExclusive(&g_mark_lock);
+    if (off) {
+        set_mark(0, 0);
         log_line(VISE_LOG_INFO, "AnythingGoes probe: spoof OFF");
         return;
     }
     uint64_t v[2] = {};
-    if (!player_vehicle(v)) {
-        log_line(VISE_LOG_INFO, "AnythingGoes probe: spoof: get in a vehicle first");
+    if (!player_vehicle(v)) return;
+    vise_native_ctx_v1 c{};
+    c.size = sizeof c;
+    c.arg_count = 2;
+    c.args[0] = v[0];
+    c.args[1] = v[1];
+    const bool ok = g_host->invoke_native(g_host->ctx, 0xDE8970004F3DF5DEull, &c) == VISE_OK;  // _GET_CURRENT_VEHICLE_ITEM
+    const Police* p = ok ? find_police((uint32_t)c.returns[0]) : nullptr;
+    if (p && !p->civilian) {
+        logf(VISE_LOG_WARN, "AnythingGoes probe: %s (item %08X) has no civilian version, not marked", p->name, p->kit);
         return;
     }
-    AcquireSRWLockExclusive(&g_mark_lock);
-    g_mark[0] = v[0];
-    g_mark[1] = v[1];
-    ReleaseSRWLockExclusive(&g_mark_lock);
-    logf(VISE_LOG_INFO, "AnythingGoes probe: spoof ON for vehicle %llX", (unsigned long long)v[1]);
+    set_mark(v[0], v[1]);
+    logf(VISE_LOG_INFO, "AnythingGoes probe: spoof ON for vehicle %llX (%s, item %08X)", (unsigned long long)v[1],
+         p ? p->name : "not a police vehicle, or already spoofed", ok ? (uint32_t)c.returns[0] : 0);
 }
 
 template <int W>
@@ -744,7 +771,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.8.1";
+const char kVersion[] = "0.9.0";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -801,7 +828,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.8.1: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, registered vehicles spoofed by themselves, Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.9.0: police check %s, Page Down = spoof the vehicle you're in, registered vehicles spoofed by themselves, Ctrl + Shift + Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }

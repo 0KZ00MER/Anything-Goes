@@ -141,6 +141,15 @@ Lead for the specialist: a civilian Coquette is asked for the tags `{0x18C3233D,
 
 The police Coquette has fewer options than the civilian one, and its card says "Specialist: None" where the civilian one has a specialist. Not captured yet.
 
+## The vehicle item is the mod kit (2026-12-22)
+
+`_GET_CURRENT_VEHICLE_ITEM` returns the vehicle's fitted **mod kit**: the items we collected (`0xC5D61E8B`, `0x40AAA8F5`...) are keys of the game's kit list (`g_ModKitCatalog`, RVA `0x0A922F20`, layout in VISE's docs). Read live and read-only with `tools/anything_goes_catalog.luau`: 367 kits, 327 models.
+
+- Each kit record holds its model, its parts and its **tags**. The tags of `_DOES_VEHICLE_HAVE_ANY_TAG` come from there: police `0x79FBB0C5` and the mod shop lock `0xD21F1E31` are on the police kits and not on their civilian versions.
+- There is one police kit per model, whatever the agency. Full list in `docs/police-vehicles.md`: 28 police kits, 17 with a civilian version.
+- This explains the upgrades: the civilian Coquette kit has 117 entries in its first parts list and the specialist tag `0x18C3233D`, the police one has 9 and no such tag. To try for upgrades: `SET_VEHICLE_MOD_KIT` with the civilian kit on the police car (does the lightbar stay?).
+- Probe 0.9.0 uses that list instead of looking the civilian item up by model.
+
 ## Collection items per model
 
 | Model | Civilian item | Police item |

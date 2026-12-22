@@ -5,7 +5,13 @@
 A vehicle mod for **GTA VI on PC** (build 1.0.2.1, Xbox Series build run through Vodka) built on **[VISE](https://github.com/letilav0/vise)**.
 The goal: remove the game's "you can't have this one" locks on vehicles.
 
-**Status: research, first success.** A stolen police Coquette D10 can be registered, kept, delivered with its police look and driven into a mod shop (few options, no engine upgrades yet). A registered monster truck gets into the off-road shop too. Other police models are next. Nothing here is packaged for players yet. Back up your saves before trying anything.
+**Status: testing, no release yet.** Tested in game with the police Coquette D10: steal it, register it, have it delivered with its police look, sell it. The same method is now in place for 17 police vehicles (`docs/police-vehicles.md`), the other 16 are being tested. 11 more police vehicles (Riot, Maverick, boats...) have no civilian version in the game and can't be kept yet. Upgrades on police vehicles are limited. Back up your saves before trying anything.
+
+## How to use it
+
+1. Steal a police vehicle and stay in it.
+2. Press **Page Down**. A message tells you whether the vehicle can be kept.
+3. Take it to Moses and register it. You need a free garage space.
 
 ## Goals
 
@@ -19,19 +25,22 @@ One thing at a time: goal 1 comes first.
 
 | Path | What it is |
 | --- | --- |
-| `scripts/anything_goes_diag.luau` | VISE Luau research tool. **Page Down**: logs what the game knows about the vehicle you're in (police flag, preset, decorators, mod items) to `vise.log`. **Ctrl + Page Down** (Coquette only, lab): applies the police preset, keeps the original paint, removes the tracker the preset adds back. **Shift + Page Down**: gets the vehicle ready for Moses (tracker off, stolen, can be resprayed). |
-| `plugin/probe/anything_goes_probe.cpp` | VISE plugin (research build). Logs which questions the game asks about vehicles (tags, stolen, preset, value, police), once per different answer. **Ctrl + Page Up**: tag spoof on/off for the vehicle you're in, off at every start. Your registered vehicles get the spoof by themselves each time the game brings them out. **Page Up**: heavy capture of every native the game's scripts call (60 s at most), written to `AnythingGoes_trace_<n>.txt`. |
+| `scripts/anything_goes.luau` | The mod's script. **Page Down** gets the vehicle you're in ready for Moses (tracker off, stolen, can be resprayed) and shows the messages. |
+| `plugin/probe/anything_goes_probe.cpp` | The mod's VISE plugin, still a research build. On the same **Page Down**, makes the game take that one vehicle for its civilian version; your registered vehicles get the same by themselves. Also logs the game's questions about vehicles. **Ctrl + Page Up**: spoof off. **Ctrl + Shift + Page Up**: heavy capture of every native (60 s, slows the game down). |
+| `scripts/anything_goes_diag.luau` | Research tool. **Ctrl + Page Down**: logs what the game knows about a vehicle. Read-only. |
+| `tools/anything_goes_catalog.luau` | Research tool. Dumps the game's list of vehicle kits to `vise.log`. The game's base address inside must be set for each session. |
+| `docs/police-vehicles.md` | Every police vehicle in the game and its civilian version. |
 | `docs/findings.md` | What we've learned about how the game handles police and registered vehicles. |
 
 ## Build
 
 `./build.sh` (needs `pip install ziglang`) builds `build/anything_goes_probe.asi`. Copy it to `<game>/plugins/` and restart the game.
 
-## Install (research tool)
+## Install (testers)
 
 1. Install VISE 0.9.0 in your game folder.
-2. Copy `scripts/anything_goes_diag.luau` into `<game>/scripts/`. VISE hot-reloads it.
-3. Look for `AnythingGoes diag:` lines in `<game>/vise.log`.
+2. Copy `build/anything_goes_probe.asi` into `<game>/plugins/` and `scripts/anything_goes.luau` into `<game>/scripts/`.
+3. Restart the game.
 
 ## Rules for this project
 
