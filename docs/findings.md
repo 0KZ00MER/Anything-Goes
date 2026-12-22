@@ -124,6 +124,8 @@ Compared with a civilian Coquette D10 whose engine level (`E76C57BE`, $7,200) wa
 
 So registering isn't what blocks upgrades. The police Coquette and the Marshall look like two different problems: missing options for one, a dropped purchase for the other.
 
+Marshall, reported in game (no capture): after clicking around, putting the **stock engine** back did go through, with its transaction. The car had come with a stage 1 or 2 engine. That fits the capture: the shop lists `40EA4741`, `FB44BBF7`, `EC0F1D8C`, `165D7228` in that order, the fitted one was the second, `FB44BBF7`, and the script stopped right after not finding it in the car's entry. Theory: the shop won't replace an engine that the entry doesn't hold. To test: with the stock engine back, buy a level again.
+
 Lead for the police car: the game lists parts from the vehicle's fitted **mod kit** (VISE docs: hash at mod component `+0x2E0`, set by `VEHICLE::SET_VEHICLE_MOD_KIT`, read by `_GET_MOD_KIT_ITEMS` and `_GET_MOD_SLOTS_FOR_VEHICLE`). The police preset may fit another kit with almost nothing in it; it does empty the paint slots. Not checked.
 
 Lead for the specialist: a civilian Coquette is asked for the tags `{0x18C3233D, 0xBA36579A}` near the specialist and answers 1. Not seen yet on the police one.
