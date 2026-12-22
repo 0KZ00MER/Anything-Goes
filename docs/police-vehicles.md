@@ -2,7 +2,7 @@
 
 Every vehicle kit with the `police` tag (`0x79FBB0C5`), read from the game's own list of 367 kits (`tools/anything_goes_catalog.luau`, 2026-12-22). The kit is the vehicle's collection item. There is **one police kit per model**: agencies and counties only change the livery.
 
-"Can be kept" means the same model also has a kit without any lock tag, which the mod gives to the game instead. Tested in game: Coquette D10 only.
+"Can be kept" means the same model also has a kit without any lock tag, which the mod gives to the game instead. Tested in game: Coquette D10 (registered, delivered, sold), Lowline (registered with 0.9.0 on 2026-12-22, delivery to be confirmed).
 
 ## Can be kept
 

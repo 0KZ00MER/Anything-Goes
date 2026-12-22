@@ -5,7 +5,7 @@
 A vehicle mod for **GTA VI on PC** (build 1.0.2.1, Xbox Series build run through Vodka) built on **[VISE](https://github.com/letilav0/vise)**.
 The goal: remove the game's "you can't have this one" locks on vehicles.
 
-**Status: testing, no release yet.** Tested in game with the police Coquette D10: steal it, register it, have it delivered with its police look, sell it. The same method is now in place for 17 police vehicles (`docs/police-vehicles.md`), the other 16 are being tested. 11 more police vehicles (Riot, Maverick, boats...) have no civilian version in the game and can't be kept yet. Upgrades on police vehicles are limited. Back up your saves before trying anything.
+**Status: testing, no release yet.** Tested in game with the police Coquette D10: steal it, register it, have it delivered with its police look, sell it. The police Lowline registers too. The same method is now in place for 17 police vehicles (`docs/police-vehicles.md`), the other 15 are being tested. 11 more police vehicles (Riot, Maverick, boats...) have no civilian version in the game and can't be kept yet. Upgrades on police vehicles are limited. Back up your saves before trying anything.
 
 ## How to use it
 
