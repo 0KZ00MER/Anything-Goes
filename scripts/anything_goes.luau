@@ -8,8 +8,9 @@ local KEY = "PAGEDOWN"
 local ZERO = string.rep("\0", 16)
 local TRACKER, REGISTERED = 0x8C570222, 0x05C88851
 
--- police item = {civilian item, name}; false = the game has no civilian version (same list as the plugin)
-local POLICE = {
+-- item = {item to answer with, name}; same item = only the lock tags are hidden; false = can't be kept yet
+-- (same list as plugin/vehicles.h)
+local LOCKED = {
   [0xF2ECAA9D] = {0x8FC5D841, "'07 Bravado Buffalo"},
   [0xD5B0C1FB] = {0xE61A7EEB, "'19 Bravado Buffalo"},
   [0xD64503B7] = {0x55A7A961, "'95 Bravado Bison 900"},
@@ -38,9 +39,16 @@ local POLICE = {
   [0x96948428] = {false, "Hauners Brigade"},
   [0x24746B27] = {false, "L35P"},
   [0x713D7D65] = {false, "Rugger Rhode"},
+  [0x44D11AD0] = {0x15F4283D, "Karin Allander taxi"},
+  [0xD147010D] = {0xFA671EFE, "Karin Vivanite taxi"},
+  [0xC9034744] = {0x4F76927A, "Vapid Stanier G2 taxi"},
+  [0x9AC32B0F] = {0x1456E9C9, "Declasse Granger taxi"},
+  [0x000EFAC4] = {0xAF55A8FB, "Bravado Sojourn taxi"},
+  [0xFC6A76CB] = {0xFC6A76CB, "'80 Interstate Yankee tow truck"},
+  [0x019B0403] = {0x019B0403, "Vapid Guardian TX2"},
 }
 local CIVILIAN = {}
-for _, p in pairs(POLICE) do
+for _, p in pairs(LOCKED) do
   if p[1] then CIVILIAN[p[1]] = p[2] end
 end
 
@@ -62,20 +70,20 @@ local function make_ready()
   if call("DECORATOR::DECOR_GET_BOOL", "h,i32->b", v, REGISTERED) == true then
     return say("this one is already yours")
   end
-  vise.wait(300) -- the plugin has seen the key by now: a police vehicle must answer with its civilian item
+  vise.wait(300) -- the plugin has seen the key by now: a listed vehicle must answer with its other item
   local item = item_of(v)
-  local police = POLICE[item]
-  if police and not police[1] then
-    log(string.format("%s (%08X) refused, no civilian version", police[2], item))
-    return say(police[2] .. " can't be kept yet, the game has no civilian version of it")
+  local locked = LOCKED[item]
+  if locked and not locked[1] then
+    log(string.format("%s (%08X) refused, no accepted version", locked[2], item))
+    return say(locked[2] .. " can't be kept yet, the game has no version the garage accepts")
   end
-  if police then
-    log(string.format("%s still answers its police item %08X, plugin missing or too old", police[2], item))
+  if locked and locked[1] ~= item then
+    log(string.format("%s still answers its own item %08X, plugin missing or too old", locked[2], item))
     return say("the plugin isn't answering, restart the game")
   end
   if not CIVILIAN[item] then
-    log(string.format("not a police vehicle of the list, item %08X", item))
-    return say("not a police vehicle, nothing done")
+    log(string.format("not in the list, item %08X", item))
+    return say("this vehicle isn't in the list, nothing done")
   end
   local tracker = u32(call("VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE", "h,u32->u32", v, TRACKER))
   if tracker ~= 0 and tracker ~= 0xFFFFFFFF then

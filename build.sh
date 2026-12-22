@@ -6,7 +6,7 @@ set -e
 cd "$(dirname "$0")"
 rm -rf build/package
 mkdir -p build/package/plugins build/package/scripts
-CXX="python3 -m ziglang c++ -target x86_64-windows-gnu -shared -O2 -std=c++17 -fno-exceptions -fno-rtti -Wall -Ithird_party/vise"
+CXX="python3 -m ziglang c++ -target x86_64-windows-gnu -shared -O2 -std=c++17 -fno-exceptions -fno-rtti -Wall -Ithird_party/vise -Iplugin"
 $CXX -s -o build/anything_goes.asi plugin/anything_goes.cpp
 $CXX -o build/anything_goes_probe.asi plugin/probe/anything_goes_probe.cpp
 VERSION=$(sed -n 's/^const char kVersion\[\] = "\(.*\)";/\1/p' plugin/anything_goes.cpp)

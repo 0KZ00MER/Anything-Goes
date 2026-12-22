@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "vise.h"
+#include "vehicles.h"
 
 namespace {
 
@@ -46,59 +47,6 @@ void logf(vise_log_level_t level, const char* fmt, ...)
     va_end(ap);
     g_host->log(g_host->ctx, level, {buf, strlen(buf)});
 }
-
-// A vehicle's item is its mod kit. This is every kit with the "police" tag in the game's own list
-// (docs/police-vehicles.md); one kit per model covers all its agencies and liveries.
-struct Police {
-    uint32_t kit;
-    uint32_t civilian;  // 0 = the game has no civilian version of it: it can't be kept yet
-    const char* name;
-};
-constexpr Police kPolice[] = {
-    {0xF2ECAA9D, 0x8FC5D841, "'07 Bravado Buffalo"},
-    {0xD5B0C1FB, 0xE61A7EEB, "'19 Bravado Buffalo"},
-    {0xD64503B7, 0x55A7A961, "'95 Bravado Bison 900"},
-    {0x07EF3140, 0xB662C1F3, "'98 Declasse Burrito"},
-    {0x70612BE3, 0xB15D46FF, "Bravado Bison 1800"},
-    {0x672D55BC, 0x90680C90, "Bravado Gauntlet Hellfire"},
-    {0xEFA1BC7E, 0x1456E9C9, "Declasse Granger"},
-    {0x0CC920FF, 0xAB6613EB, "Dinka Verus"},
-    {0xFA0FA8ED, 0x31976EFF, "Dundreary Landstalker XL"},
-    {0x40AAA8F5, 0xC5D61E8B, "Invetero Coquette D10"},
-    {0x4990D39E, 0x49A3D05B, "Mer-Can Blast"},
-    {0xBADBDC96, 0xC26DB349, "Pegassi Tempesta"},
-    {0x186742C0, 0xDA5C6966, "Vapid Aleutian"},
-    {0x5542604E, 0xA547B790, "Vapid Lowline"},
-    {0x3EB95635, 0x9B6022CF, "Vapid Montagne"},
-    {0xE94C8542, 0x4F76927A, "Vapid Stanier G2"},
-    {0x685CBD1E, 0x6C8CF20D, "Western Sovereign 107"},
-    {0x4AA3E1C7, 0, "'92 Mammoth Patriot"},
-    {0x9E5792E8, 0, "'99 Interstate Stockade"},
-    {0x015A4C8B, 0, "Airgator Airboat 09"},
-    {0x9A153EB0, 0, "Brute Police Riot"},
-    {0x0F10E079, 0, "Buckingham Police Maverick"},
-    {0xAA075CF9, 0, "Decker Crake"},
-    {0x7E85FC82, 0, "Dingus Como"},
-    {0x6E7BB6C7, 0, "Dingus Garda"},
-    {0x96948428, 0, "Hauners Brigade"},
-    {0x24746B27, 0, "L35P"},
-    {0x713D7D65, 0, "Rugger Rhode"},
-};
-
-const Police* find_police(uint32_t kit)
-{
-    for (const Police& p : kPolice)
-        if (p.kit == kit) return &p;
-    return nullptr;
-}
-
-// Tags that lock a vehicle out of Register or of a mod shop. A question made of these alone is answered "no".
-constexpr uint32_t kLockTags[] = {
-    0x79FBB0C5,  // joaat("police"), asked by Moses' Register
-    0x71F14BE8,  // joaat("emergency"), asked by Moses' Register
-    0xD21F1E31,  // asked by the mod shop, name unknown
-    0x51989E3E,  // set on the Marshall (monster truck), name unknown: also asked when a car is brought out
-};
 
 // Vehicles the answers apply to: slot 0 is the marked one, the others are registered vehicles that are out.
 constexpr int kMine = 33;
@@ -181,8 +129,8 @@ uint64_t item_detour(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
     const bool mine = usable(ctx, 2) && is_mine(ctx->args[0], ctx->args[1]);
     const uint64_t r = g_item(a, b, c, d);
     if (mine && ctx->result) {
-        const Police* p = find_police((uint32_t)*ctx->result);
-        if (p && p->civilian) *ctx->result = (uint64_t)(int64_t)(int32_t)p->civilian;
+        const Vehicle* p = find_vehicle((uint32_t)*ctx->result);
+        if (p && p->answer) *ctx->result = (uint64_t)(int64_t)(int32_t)p->answer;
     }
     return r;
 }
@@ -228,14 +176,14 @@ void VISE_CALL on_tick(void*, double)
     const uint64_t who[3] = {r[0], r[1], 0};
     if (!ask(0xE5D157829F6B52FEull, who, 3, v) || (!v[0] && !v[1])) return;  // GET_VEHICLE_PED_IS_USING
     if (!ask(0xDE8970004F3DF5DEull, v, 2, r)) return;                        // _GET_CURRENT_VEHICLE_ITEM
-    const Police* p = find_police((uint32_t)r[0]);
-    if (!p) return;  // not a police vehicle, or already one of yours
-    if (!p->civilian) {
-        logf(VISE_LOG_INFO, "AnythingGoes: %s has no civilian version, it can't be kept", p->name);
+    const Vehicle* p = find_vehicle((uint32_t)r[0]);
+    if (!p) return;  // not in the list, or already one of yours
+    if (!p->answer) {
+        logf(VISE_LOG_INFO, "AnythingGoes: %s can't be kept yet", p->name);
         return;
     }
     mark(v[0], v[1]);
-    logf(VISE_LOG_INFO, "AnythingGoes: %s now passes for its civilian version", p->name);
+    logf(VISE_LOG_INFO, "AnythingGoes: %s marked", p->name);
 }
 
 bool hook(uint64_t rva, HandlerFn detour, HandlerFn* original, vise_handle_t* handle)
@@ -262,7 +210,7 @@ void unhook(const vise_host_api_v1* host)
 }
 
 const char kName[] = "Anything Goes";
-const char kVersion[] = "1.0.0";
+const char kVersion[] = "1.1.0-dev";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
