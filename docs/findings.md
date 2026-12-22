@@ -112,7 +112,21 @@ Compared with a civilian Coquette D10 whose engine level (`E76C57BE`, $7,200) wa
 - The Coquette then goes straight to `_INVENTORY_VALIDATE_ITEM_LIST`, `_INVENTORY_CREATE_ITEM_COLLECTION_BY_SLOT`, `_INVENTORY_SET_TRANSACTION_ITEM_COLLECTION_INFO`, `_INVENTORY_APPLY_ITEM_COLLECTION`, and pays.
 - The Marshall takes another branch: the script looks for the kit it thinks is fitted (`FB44BBF7`) in the car's own inventory entry (slot `A1212100`), finds **0**, prepares `165D7228` for the same slot, and stops.
 
-**Not a clean comparison:** no entry was ever linked to that Coquette, so it was most likely not registered, while the Marshall is. The branch may belong to every registered car. Needed: a registered civilian car buying an engine level.
+### What can be upgraded, tested in game (2026-12-22)
+
+| Vehicle | Mod shop |
+| --- | --- |
+| Civilian car, not registered | everything |
+| Civilian car, registered | everything |
+| Police car, not registered | refused |
+| Police Coquette, registered, spoofed | gets in, few options, no engine upgrade, nothing at the Coquette specialist |
+| Marshall, registered, spoofed | gets in, engine levels listed, buying one does nothing |
+
+So registering isn't what blocks upgrades. The police Coquette and the Marshall look like two different problems: missing options for one, a dropped purchase for the other.
+
+Lead for the police car: the game lists parts from the vehicle's fitted **mod kit** (VISE docs: hash at mod component `+0x2E0`, set by `VEHICLE::SET_VEHICLE_MOD_KIT`, read by `_GET_MOD_KIT_ITEMS` and `_GET_MOD_SLOTS_FOR_VEHICLE`). The police preset may fit another kit with almost nothing in it; it does empty the paint slots. Not checked.
+
+Lead for the specialist: a civilian Coquette is asked for the tags `{0x18C3233D, 0xBA36579A}` near the specialist and answers 1. Not seen yet on the police one.
 
 The police Coquette has fewer options than the civilian one, and its card says "Specialist: None" where the civilian one has a specialist. Not captured yet.
 
