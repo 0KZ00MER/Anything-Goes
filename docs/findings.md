@@ -72,6 +72,8 @@ Both answers are needed only while registering. Selling, same session, at Moses 
 
 Guess, not tested: Moses judges the car you drove in with, and refuses the whole Sell menu when it's a police car. The older Coquette itself was never spoofed, so its own police look didn't stop the sale. To check: sell a police car after driving in with a civilian one and the spoof off.
 
+Probe 0.7.0 gives the same two answers for every registered vehicle that is out, found through `_SET_ITEM_FOR_ENTITY` (link on delivery and registration, empty entry when put away). The entry already holds the civilian item, but the car itself derives its item from its police preset each time, so the spoof has to be applied each time too. Not tested in game yet.
+
 To do: civilian items for the other police models (Page Down in the police version, then in the civilian one), and what to do with police-only models.
 
 ## How the game keeps registered vehicles

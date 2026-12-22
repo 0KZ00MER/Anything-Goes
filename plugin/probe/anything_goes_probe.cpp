@@ -432,10 +432,34 @@ SRWLOCK g_mark_lock = SRWLOCK_INIT;
 uint64_t g_mark[2] = {0, 0};  // the marked vehicle, 0 = spoof off
 bool g_mark_key_down = false;
 
+// Your registered vehicles that are out in the world. The game links each one to its entry in the player's
+// inventory when it brings it out or registers it, and unlinks it (empty entry) when it puts it away. They get the
+// same answers as the marked vehicle, without a key press.
+constexpr int kOwned = 32;
+uint64_t g_owned[kOwned][2];  // under g_mark_lock
+int g_owned_next = 0;
+
+void link_vehicle(uint64_t a, uint64_t b, bool linked)
+{
+    AcquireSRWLockExclusive(&g_mark_lock);
+    int at = -1;
+    for (int i = 0; i < kOwned; i++)
+        if (g_owned[i][0] == a && g_owned[i][1] == b) at = i;
+    if (!linked && at >= 0) g_owned[at][0] = g_owned[at][1] = 0;
+    if (linked && at < 0) {
+        g_owned[g_owned_next][0] = a;
+        g_owned[g_owned_next][1] = b;
+        g_owned_next = (g_owned_next + 1) % kOwned;
+    }
+    ReleaseSRWLockExclusive(&g_mark_lock);
+}
+
 bool is_marked(uint64_t a, uint64_t b)
 {
+    if (!a && !b) return false;
     AcquireSRWLockShared(&g_mark_lock);
-    bool yes = (g_mark[0] || g_mark[1]) && g_mark[0] == a && g_mark[1] == b;
+    bool yes = g_mark[0] == a && g_mark[1] == b;
+    for (int i = 0; i < kOwned && !yes; i++) yes = g_owned[i][0] == a && g_owned[i][1] == b;
     ReleaseSRWLockShared(&g_mark_lock);
     return yes;
 }
@@ -475,29 +499,6 @@ void note(const Note& n)
     ReleaseSRWLockExclusive(&g_note_lock);
 }
 
-// ---- removing one registered vehicle ----
-// The game links every registered car it brings out to its own entry in the player's inventory
-// (_SET_ITEM_FOR_ENTITY). Remembering those links tells which entry the car you're sitting in belongs to.
-struct Link {
-    uint64_t entity[2];
-    uint64_t item[2];
-};
-constexpr int kLinks = 64;
-Link g_links[kLinks];  // ring, under g_link_lock
-int g_link_n = 0;
-SRWLOCK g_link_lock = SRWLOCK_INIT;
-
-void remember_link(uint64_t a, uint64_t b, const uint64_t item[2])
-{
-    AcquireSRWLockExclusive(&g_link_lock);
-    Link& l = g_links[g_link_n++ % kLinks];
-    l.entity[0] = a;
-    l.entity[1] = b;
-    l.item[0] = item[0];
-    l.item[1] = item[1];
-    ReleaseSRWLockExclusive(&g_link_lock);
-}
-
 template <int W>
 uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
 {
@@ -526,7 +527,7 @@ uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
     if (ok && rva == kLinkRva && ctx->arg_count >= 4) {
         uint64_t item[2] = {};
         if (read_memory(ctx->args[3], item, sizeof item)) {
-            remember_link(ctx->args[1], ctx->args[2], item);
+            link_vehicle(ctx->args[1], ctx->args[2], item[0] || item[1]);
             n.args[0] = ctx->args[2];
             n.raw[0] = item[0];
             n.raw[1] = item[1];
@@ -638,120 +639,6 @@ void mark_tick()
     logf(VISE_LOG_INFO, "AnythingGoes probe: spoof ON for vehicle %llX", (unsigned long long)v[1]);
 }
 
-int64_t native1(uint64_t hash, const uint64_t* args, uint32_t n, bool* ok)
-{
-    vise_native_ctx_v1 c{};
-    c.size = sizeof c;
-    c.arg_count = n;
-    for (uint32_t i = 0; i < n; i++) c.args[i] = args[i];
-    *ok = g_host->invoke_native(g_host->ctx, hash, &c) == VISE_OK;
-    return (int64_t)c.returns[0];
-}
-
-constexpr uint64_t kInventory = 0xFFFFFFFFC0000000ull;  // player inventories are 0xC0000000 + character
-
-int64_t quantity(uint64_t inv, uint64_t item[2], bool* ok)  // _INVENTORY_GET_ITEM_QUANTITY_WITH_GUID
-{
-    uint64_t args[3] = {inv, (uint64_t)item, 1};
-    return native1(0xFDC7DDEE3681F2DCull, args, 3, ok);
-}
-
-bool g_remove_key_down = false;
-uint64_t g_remove_item[2] = {0, 0};
-double g_remove_left = 0;   // seconds left to confirm
-double g_check_in = 0;      // > 0: look again whether the entry is gone
-uint64_t g_check_inv = 0;
-
-void remove_vehicle()
-{
-    uint64_t v[2] = {};
-    if (!player_vehicle(v)) {
-        log_line(VISE_LOG_INFO, "AnythingGoes garage: sit in the registered vehicle first");
-        MessageBeep(MB_ICONHAND);
-        return;
-    }
-    // Newest link of this very vehicle, and how many different entries were seen since the game started.
-    uint64_t item[2] = {};
-    int different = 0;
-    AcquireSRWLockShared(&g_link_lock);
-    int n = g_link_n < kLinks ? g_link_n : kLinks;
-    for (int back = 1; back <= n; back++) {
-        const Link& l = g_links[(g_link_n - back) % kLinks];
-        if (l.entity[0] == v[0] && l.entity[1] == v[1]) {
-            item[0] = l.item[0];
-            item[1] = l.item[1];
-            break;
-        }
-    }
-    for (int i = 0; i < n; i++) {
-        bool before = !g_links[i].item[1];
-        for (int j = 0; j < i && !before; j++) before = g_links[j].item[1] == g_links[i].item[1];
-        if (!before) different++;
-    }
-    ReleaseSRWLockShared(&g_link_lock);
-    if (!item[1]) {
-        log_line(VISE_LOG_INFO, "AnythingGoes garage: this vehicle has no entry in your collection, nothing done");
-        MessageBeep(MB_ICONHAND);
-        return;
-    }
-    if (different < 2) {
-        log_line(VISE_LOG_INFO, "AnythingGoes garage: locked until two different registered vehicles have been brought "
-                                "out since the game started (makes sure each one has its own entry)");
-        MessageBeep(MB_ICONHAND);
-        return;
-    }
-    uint64_t inv = 0;
-    bool ok = false;
-    int64_t have = 0;
-    for (uint64_t c = 2; c <= 3; c++) {  // Jason, Lucia
-        have = quantity(kInventory + c, item, &ok);
-        if (ok && have == 1) {
-            inv = kInventory + c;
-            break;
-        }
-    }
-    if (!inv) {
-        logf(VISE_LOG_INFO, "AnythingGoes garage: entry %llX not found in your inventory, nothing done",
-             (unsigned long long)item[1]);
-        MessageBeep(MB_ICONHAND);
-        return;
-    }
-    if (g_remove_left <= 0 || g_remove_item[0] != item[0] || g_remove_item[1] != item[1]) {
-        g_remove_item[0] = item[0];
-        g_remove_item[1] = item[1];
-        g_remove_left = 6;
-        logf(VISE_LOG_INFO, "AnythingGoes garage: remove the vehicle you're in (entry %llX)? Ctrl + Delete again "
-                            "within 6 s", (unsigned long long)item[1]);
-        MessageBeep(MB_ICONASTERISK);
-        return;
-    }
-    g_remove_left = 0;
-    uint64_t args[2] = {inv, (uint64_t)item};
-    int64_t r = native1(0x3785B81DE362C478ull, args, 2, &ok);  // _REMOVE_INVENTORY_ITEM_BY_GUID
-    logf(VISE_LOG_INFO, "AnythingGoes garage: removal asked for entry %llX: %s, result %lld",
-         (unsigned long long)item[1], ok ? "accepted" : "REFUSED", (long long)r);
-    g_check_inv = inv;
-    g_check_in = 2;
-}
-
-void remove_tick(double dt)
-{
-    if (g_remove_left > 0) g_remove_left -= dt;
-    if (g_check_in > 0 && (g_check_in -= dt) <= 0) {
-        bool ok = false;
-        int64_t left = quantity(g_check_inv, g_remove_item, &ok);
-        bool gone = ok && left == 0;
-        logf(VISE_LOG_INFO, "AnythingGoes garage: entry %llX %s", (unsigned long long)g_remove_item[1],
-             gone ? "is gone" : "is STILL THERE");
-        MessageBeep(gone ? MB_OK : MB_ICONHAND);
-    }
-    bool down = (GetAsyncKeyState(VK_DELETE) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000) &&
-                !(GetAsyncKeyState(VK_MENU) & 0x8000) && game_in_front();
-    bool pressed = down && !g_remove_key_down;
-    g_remove_key_down = down;
-    if (pressed) remove_vehicle();
-}
-
 template <int W>
 void hook_watch(const vise_host_api_v1* host)
 {
@@ -774,7 +661,6 @@ LONG64 g_overflow_logged = 0;
 void VISE_CALL on_tick(void*, double dt)
 {
     mark_tick();
-    remove_tick(dt);
     trace_tick(dt);
     g_since += dt;
     if (g_since < 1.0) return;
@@ -809,7 +695,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.6.0";
+const char kVersion[] = "0.7.0";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -866,7 +752,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.6.0: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, Ctrl + Delete twice = remove the registered vehicle you're in, Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.7.0: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, registered vehicles spoofed by themselves, Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }
