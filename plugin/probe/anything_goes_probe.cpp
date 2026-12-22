@@ -356,11 +356,12 @@ void trace_tick(double dt)
 // Each hook runs the game's own function first and notes the answer. A question is logged once per different
 // (vehicle, answer), so nothing has to be started by hand and the game doesn't slow down.
 // Ctrl + Page Up marks the vehicle you're in: from then on, for that one vehicle only, _DOES_VEHICLE_HAVE_ANY_TAG
-// answers "no" and _GET_CURRENT_VEHICLE_ITEM gives the civilian item (kItems). Ctrl + Page Up again turns it off. Off at every start.
+// answers "no" and _GET_CURRENT_VEHICLE_ITEM gives the civilian item (kModels). Ctrl + Page Up again turns it off. Off at every start.
 struct NativeCtx {  // the game's native call frame, build 1.0.2.1
     uint64_t* args;
     uint64_t* result;
     int32_t arg_count;
+    int32_t reserved;
 };
 
 constexpr uint64_t kTagRva = 0x04A80E20;  // VEHICLE::_DOES_VEHICLE_HAVE_ANY_TAG(vehicle, tags)
@@ -372,15 +373,28 @@ constexpr uint64_t kTransactionRva = 0x03E8B290;  // INVENTORY::_INVENTORY_SET_T
 constexpr uint64_t kLinkRva = 0x03E90980;      // INVENTORY::_SET_ITEM_FOR_ENTITY(inventory, entity, item)
 constexpr int kMaxTags = 12;
 
-// The game's collection knows a police car as another item than the civilian car of the same model. With the
-// spoof on, the marked vehicle gives its civilian item. Pairs are added as they are found in game.
-struct ItemPair {
-    uint32_t police, civilian;
+// The game's collection knows a police car as another item than the civilian car of the same model, and every
+// police livery (city, county, state...) may have its own. The model is the same for all of them, so the civilian
+// item is looked up by model, and only for vehicles the game itself calls police vehicles.
+constexpr uint64_t kModelRva = 0x03C0A460;  // ENTITY::GET_ENTITY_MODEL(entity)
+struct Model {
+    uint64_t model;
+    uint32_t civilian;
+    const char* name;
 };
-constexpr ItemPair kItems[] = {
-    {0x40AAA8F5, 0xC5D61E8B},  // Coquette D10
-    {0xD5B0C1FB, 0xE61A7EEB},  // Buffalo '19 (state trooper)
+constexpr Model kModels[] = {
+    {0x96F79E5E3405B7E9, 0xC5D61E8B, "Coquette D10"},
+    {0x006FB8715D528CAE, 0xE61A7EEB, "Buffalo '19"},
 };
+
+// Asks one of the game's own natives about a vehicle, from inside a call the game is making about that vehicle.
+uint64_t ask(HandlerFn handler, uint64_t e0, uint64_t e1)
+{
+    uint64_t args[4] = {e0, e1, 0, 0}, result[4] = {};
+    NativeCtx c{args, result, 2, 0};
+    handler((uint64_t)&c, 0, 0, 0);
+    return result[0];
+}
 
 // Tags that lock a vehicle out of Register or of a mod shop. For your registered vehicles only a question made of
 // these alone is answered "no"; any other tag question gets the game's own answer. The vehicle marked by hand
@@ -424,6 +438,7 @@ struct Note {
     uint64_t result;
     bool spoofed;
     uint32_t answered;  // what the game got instead
+    uint64_t unknown_model;  // a police vehicle whose civilian item isn't known yet
     int tag_count;
     uint32_t tags[kMaxTags];
     int raw_count;  // first cells of the tag argument, when its layout wasn't understood
@@ -566,11 +581,21 @@ uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
         n.spoofed = true;
     }
     if (g_watch[W].rva == kItemRva && spoof_level(n.args[0], n.args[1])) {
-        for (const ItemPair& p : kItems) {
-            if (p.police != (uint32_t)n.result) continue;
-            *ctx->result = (uint64_t)(int64_t)(int32_t)p.civilian;
-            n.spoofed = true;
-            n.answered = p.civilian;
+        const bool police = g_original && (uint8_t)ask(g_original, n.args[0], n.args[1]) != 0;
+        if (police) {
+            const uint64_t model = ask((HandlerFn)(g_base + kModelRva), n.args[0], n.args[1]);
+            bool known = false;
+            for (const Model& m : kModels) {
+                if (m.model != model) continue;
+                known = true;
+                if (m.civilian == (uint32_t)n.result) break;
+                *ctx->result = (uint64_t)(int64_t)(int32_t)m.civilian;
+                n.spoofed = true;
+                n.answered = m.civilian;
+            }
+            if (!known) {
+                n.unknown_model = model;
+            }
         }
     }
     if (g_watch[W].handle_cells == 0) n.args[1] = n.args[2] = 0;
@@ -603,6 +628,10 @@ void drain_notes()
         for (int i = 0, at = 0; i < n.raw_count; i++)
             at += snprintf(raw + at, sizeof raw - at, "%s%llX", i ? " " : ", argument: ", (unsigned long long)n.raw[i]);
         const Watch& w = g_watch[n.watch];
+        if (n.unknown_model)
+            logf(VISE_LOG_WARN, "AnythingGoes probe: no civilian item known for police model %016llX (item %08X): "
+                                "it can't be kept in the collection yet", (unsigned long long)n.unknown_model,
+                 (uint32_t)n.result);
         char instead[32] = {};
         if (n.spoofed) snprintf(instead, sizeof instead, ", answered %X instead", n.answered);
         if (w.handle_cells == 2)
@@ -714,7 +743,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.7.2";
+const char kVersion[] = "0.8.0";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -771,7 +800,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.7.2: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, registered vehicles spoofed by themselves, Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.8.0: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, registered vehicles spoofed by themselves, Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }

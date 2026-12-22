@@ -100,6 +100,8 @@ Probe 0.7.0 answered "no" to every tag question, so it also hid `no_storage` on 
 | Coquette D10 (`0x96F79E5E3405B7E9`) | `0xC5D61E8B` | `0x40AAA8F5` |
 | Buffalo '19 (`0x006FB8715D528CAE`) | `0xE61A7EEB` (not registered yet) | `0xD5B0C1FB` (state trooper) |
 
+The Buffalo '19 has a police version per agency (state trooper, Leonida and Vice City counties...), probably each with its own item. Probe 0.8.0 therefore looks the civilian item up by **model**, for any vehicle `_IS_LAW_ENFORCEMENT_VEHICLE` says yes to, whatever its item. One line per model covers all its liveries. A police model that isn't in the table gets a warning in the log. Not tested in game yet. To check: that another agency's Buffalo reports the same model (`0x006FB8715D528CAE`).
+
 ## How the game keeps registered vehicles
 
 - Not under the vehicle item: `_INVENTORY_GET_ITEM_QUANTITY_WITH_ITEMID` finds 0 for the civilian Coquette and the Mamba GT items although both are registered.
