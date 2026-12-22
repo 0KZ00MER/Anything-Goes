@@ -72,9 +72,26 @@ Both answers are needed only while registering. Selling, same session, at Moses 
 
 Guess, not tested: Moses judges the car you drove in with, and refuses the whole Sell menu when it's a police car. The older Coquette itself was never spoofed, so its own police look didn't stop the sale. To check: sell a police car after driving in with a civilian one and the spoof off.
 
-Probe 0.7.0 gives the same two answers for every registered vehicle that is out, found through `_SET_ITEM_FOR_ENTITY` (link on delivery and registration, empty entry when put away). The entry already holds the civilian item, but the car itself derives its item from its police preset each time, so the spoof has to be applied each time too. Not tested in game yet.
+Probe 0.7.0 gives the same two answers for every registered vehicle that is out, found through `_SET_ITEM_FOR_ENTITY` (link on delivery and registration, empty entry when put away). The entry already holds the civilian item, but the car itself derives its item from its police preset each time, so the spoof has to be applied each time too. Works in game.
 
 To do: civilian items for the other police models (Page Down in the police version, then in the civilian one), and what to do with police-only models.
+
+## Mod shops accept the registered police car (probe 0.7.0)
+
+With the automatic spoof, the registered police Coquette gets into a mod shop and can be modified (few options, reported in game). The shop asks `_DOES_VEHICLE_HAVE_ANY_TAG(car, {0xD21F1E31})`: the game says 1, the probe answered 0.
+
+Tag names are lowercase joaat hashes. The tag list is a script array: count at +8, tags from +0x28.
+
+| Tag | Name | Asked by |
+| --- | --- | --- |
+| `0x79FBB0C5` | `police` | Moses, Register |
+| `0x71F14BE8` | `emergency` | Moses, Register |
+| `0xD21F1E31` | unknown | mod shop |
+| `0xCD9A9A65`, `0x6910F770`, `0x41F5C8C8` | `motorcycle`, `boat`, unknown | asked about street cars |
+| `0xAD0E5E09` | probably `no_storage` | when a registered car is brought out |
+| `0x51989E3E` | unknown | when a registered car is brought out |
+
+Probe 0.7.0 answered "no" to every tag question, so it also hid `no_storage` on the Mamba GT, which isn't a lock. 0.7.1 only answers for `police`, `emergency` and `0xD21F1E31`.
 
 ## How the game keeps registered vehicles
 

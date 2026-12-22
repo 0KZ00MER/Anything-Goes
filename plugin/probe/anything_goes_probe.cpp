@@ -381,6 +381,15 @@ constexpr ItemPair kItems[] = {
     {0x40AAA8F5, 0xC5D61E8B},  // Coquette D10
 };
 
+// Tags that lock a vehicle out of Register or of a mod shop. For your registered vehicles only a question made of
+// these alone is answered "no"; any other tag question gets the game's own answer. The vehicle marked by hand
+// answers "no" to every tag question, to find out about other locks.
+constexpr uint32_t kLockTags[] = {
+    0x79FBB0C5,  // joaat("police"), asked by Moses' Register
+    0x71F14BE8,  // joaat("emergency"), asked by Moses' Register
+    0xD21F1E31,  // asked by the mod shop, name unknown
+};
+
 struct Watch {
     const char* what;
     uint64_t rva;
@@ -454,14 +463,15 @@ void link_vehicle(uint64_t a, uint64_t b, bool linked)
     ReleaseSRWLockExclusive(&g_mark_lock);
 }
 
-bool is_marked(uint64_t a, uint64_t b)
+// 0 = leave it alone, 1 = one of your registered vehicles, 2 = marked by hand
+int spoof_level(uint64_t a, uint64_t b)
 {
-    if (!a && !b) return false;
+    if (!a && !b) return 0;
     AcquireSRWLockShared(&g_mark_lock);
-    bool yes = g_mark[0] == a && g_mark[1] == b;
-    for (int i = 0; i < kOwned && !yes; i++) yes = g_owned[i][0] == a && g_owned[i][1] == b;
+    int level = g_mark[0] == a && g_mark[1] == b ? 2 : 0;
+    for (int i = 0; i < kOwned && !level; i++) level = g_owned[i][0] == a && g_owned[i][1] == b ? 1 : 0;
     ReleaseSRWLockShared(&g_mark_lock);
-    return yes;
+    return level;
 }
 
 // Script memory: read through the OS so that a bad pointer can't fault inside a native.
@@ -499,6 +509,18 @@ void note(const Note& n)
     ReleaseSRWLockExclusive(&g_note_lock);
 }
 
+bool hide_tags(const Note& n)
+{
+    int level = spoof_level(n.args[0], n.args[1]);
+    if (level != 1) return level == 2;
+    for (int i = 0; i < n.tag_count; i++) {
+        bool lock = false;
+        for (uint32_t t : kLockTags) lock |= t == n.tags[i];
+        if (!lock) return false;
+    }
+    return n.tag_count > 0;
+}
+
 template <int W>
 uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
 {
@@ -509,15 +531,11 @@ uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
     bool ok = ctx && ctx->args && ctx->arg_count >= 1 && ctx->arg_count <= 32;
     for (int i = 0; ok && i < 3 && i < ctx->arg_count; i++) n.args[i] = ctx->args[i];
     if (ok && g_watch[W].rva == kTagRva && ctx->arg_count >= 3) {
-        uint64_t cells[kMaxTags + 1] = {};
-        if (read_memory(n.args[2], cells, sizeof(uint64_t))) {
-            uint32_t count = (uint32_t)cells[0];  // script array: element count, then one tag per cell
-            if (count > 0 && count <= (uint32_t)kMaxTags &&
-                read_memory(n.args[2], cells, sizeof(uint64_t) * (count + 1))) {
-                n.tag_count = (int)count;
-                for (uint32_t i = 0; i < count; i++) n.tags[i] = (uint32_t)cells[i + 1];
-            }
-        }
+        // A script array: +8 count (low half) and capacity, +0x10 element size (4), the tags from +0x28.
+        struct { uint64_t type; uint32_t count, capacity; uint64_t element, flags, data_type; } head{};
+        if (read_memory(n.args[2], &head, sizeof head) && head.element == 4 && head.count > 0 &&
+            head.count <= (uint32_t)kMaxTags && read_memory(n.args[2] + 0x28, n.tags, 4 * head.count))
+            n.tag_count = (int)head.count;
         if (!n.tag_count && read_memory(n.args[2], n.raw, sizeof n.raw)) n.raw_count = 8;
     }
     const uint64_t rva = g_watch[W].rva;
@@ -542,11 +560,11 @@ uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
     }
     if (!ok || !ctx->result) return r;
     n.result = *ctx->result;
-    if (g_watch[W].rva == kTagRva && (uint32_t)n.result != 0 && is_marked(n.args[0], n.args[1])) {
+    if (g_watch[W].rva == kTagRva && (uint32_t)n.result != 0 && hide_tags(n)) {
         *ctx->result = 0;
         n.spoofed = true;
     }
-    if (g_watch[W].rva == kItemRva && is_marked(n.args[0], n.args[1])) {
+    if (g_watch[W].rva == kItemRva && spoof_level(n.args[0], n.args[1])) {
         for (const ItemPair& p : kItems) {
             if (p.police != (uint32_t)n.result) continue;
             *ctx->result = (uint64_t)(int64_t)(int32_t)p.civilian;
@@ -695,7 +713,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.7.0";
+const char kVersion[] = "0.7.1";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -752,7 +770,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.7.0: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, registered vehicles spoofed by themselves, Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.7.1: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, registered vehicles spoofed by themselves, Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }
