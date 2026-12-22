@@ -63,7 +63,9 @@ Still open:
 
 - Not under the vehicle item: `_INVENTORY_GET_ITEM_QUANTITY_WITH_ITEMID` finds 0 for the civilian Coquette and the Mamba GT items although both are registered.
 - Each registered car has its own entry in the character's inventory (`0xC0000002` Jason, `0xC0000003` Lucia). When the game brings the car out, `INVENTORY::_SET_ITEM_FOR_ENTITY(inventory, car, entry)` links the two; the entry is 16 bytes (`0x80000000`, 64-bit id). Registering goes through `_INVENTORY_COMMIT_ITEM_CHANGE`, `_INVENTORY_SET_TRANSACTION_INFO` and `_INVENTORY_MOVE_INVENTORY_ITEM`. Source: Real Garages VI, `docs/research/trunk-stash.md` (labs 10 to 12).
-- Open: is the entry really one per car, or one "current vehicle" entry per character that moves? The probe locks its removal until it has seen two different entries.
+- The entry is one per car: four registered cars brought out in one session had four different ids.
+- `_REMOVE_INVENTORY_ITEM_BY_GUID(0xC0000003, entry)` returns 0 and removes nothing. Another way is needed.
+- Before the game brings a registered car out it asks `GET_VEHICLE_MODEL_VALUE` with the entry's item. For normal cars that item equals the `_GET_CURRENT_VEHICLE_ITEM` of the car that then appears (`EEC3D166`, `69A659DE`). For the Coquette registered as a civilian and turned into a police car afterwards, the entry's item is **`0xC5D61E8B`** while the car itself reports **`0x40AAA8F5`**. So `0xC5D61E8B` is the civilian Coquette's item, and it's the one the collection accepts.
 
 ## Plan for the real fix: spoof the police flag
 
