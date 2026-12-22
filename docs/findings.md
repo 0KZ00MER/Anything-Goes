@@ -93,6 +93,13 @@ Tag names are lowercase joaat hashes. The tag list is a script array: count at +
 
 Probe 0.7.0 answered "no" to every tag question, so it also hid `no_storage` on the Mamba GT, which isn't a lock. 0.7.1 only answers for `police`, `emergency` and `0xD21F1E31`.
 
+## Collection items per model
+
+| Model | Civilian item | Police item |
+| --- | --- | --- |
+| Coquette D10 (`0x96F79E5E3405B7E9`) | `0xC5D61E8B` | `0x40AAA8F5` |
+| Buffalo '19 (`0x006FB8715D528CAE`) | to find | `0xD5B0C1FB` (state trooper) |
+
 ## How the game keeps registered vehicles
 
 - Not under the vehicle item: `_INVENTORY_GET_ITEM_QUANTITY_WITH_ITEMID` finds 0 for the civilian Coquette and the Mamba GT items although both are registered.
