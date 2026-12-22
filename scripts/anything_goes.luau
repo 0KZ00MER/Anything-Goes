@@ -1,6 +1,6 @@
 --!nonstrict
 -- anything_goes.luau - Anything Goes: Page Down gets the vehicle you're in ready for Moses' garage.
--- Works with plugins/anything_goes_probe.asi, which listens to the same key: the plugin makes the game take this one
+-- Works with plugins/anything_goes.asi, which listens to the same key: the plugin makes the game take this one
 -- vehicle for its civilian version, this script takes the tracker off, marks it stolen and tells you what to do next.
 -- No native is called except on a key press.
 
@@ -73,6 +73,10 @@ local function make_ready()
     log(string.format("%s still answers its police item %08X, plugin missing or too old", police[2], item))
     return say("the plugin isn't answering, restart the game")
   end
+  if not CIVILIAN[item] then
+    log(string.format("not a police vehicle of the list, item %08X", item))
+    return say("not a police vehicle, nothing done")
+  end
   local tracker = u32(call("VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE", "h,u32->u32", v, TRACKER))
   if tracker ~= 0 and tracker ~= 0xFFFFFFFF then
     call("VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE", "h,u32->", v, tracker)
@@ -80,7 +84,7 @@ local function make_ready()
   call("VEHICLE::SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER", "h,b->", v, false)
   call("VEHICLE::SET_VEHICLE_IS_STOLEN", "h,b->", v, true)
   call("0x83EC5DAEB55542D8", "h,b->", v, true) -- SET_CAN_RESPRAY_VEHICLE
-  local name = CIVILIAN[item] or "vehicle"
+  local name = CIVILIAN[item]
   log(string.format("%s ready, item %08X, model %s, tracker %08X", name, item,
     tostring(call("ENTITY::GET_ENTITY_MODEL", "h->u64", v)), tracker))
   say(name .. " ready, take it to Moses and register it")

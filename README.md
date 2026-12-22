@@ -2,56 +2,62 @@
 
 > *No restrictions. Every car is allowed.*
 
-A vehicle mod for **GTA VI on PC** (build 1.0.2.1, Xbox Series build run through Vodka) built on **[VISE](https://github.com/letilav0/vise)**.
-The goal: remove the game's "you can't have this one" locks on vehicles.
+Steal a police vehicle in **GTA VI on PC**, register it at Moses' garage and keep it. Scooter Bros delivers it with its police look, and you can sell it like any other car.
 
-**Status: testing, no release yet.** Tested in game with the police Coquette D10: steal it, register it, have it delivered with its police look, sell it. The police Lowline registers too. The same method is now in place for 17 police vehicles (`docs/police-vehicles.md`), the other 15 are being tested. 11 more police vehicles (Riot, Maverick, boats...) have no civilian version in the game and can't be kept yet. Upgrades on police vehicles are limited. Back up your saves before trying anything.
+Single-player mod for game build **1.0.2.1** (Xbox Series build run through Vodka), built on **[VISE](https://github.com/letilav0/vise)** 0.9.0.
 
 ## How to use it
 
 1. Steal a police vehicle and stay in it.
-2. Press **Page Down**. A message tells you whether the vehicle can be kept.
-3. Take it to Moses and register it. You need a free garage space.
+2. Press **Page Down**. A message tells you whether it can be kept.
+3. Drive it to Moses and register it. You need a free garage space.
 
-## Goals
+The agency or county doesn't matter: it's only the livery.
 
-1. **Police vehicles you can keep.** Steal any police vehicle (cruiser, pickup, anything), register it at Moses' garage, get it delivered by Scooter Bros, and keep its police look.
-2. **Modify the unmodifiable.** Let mod shops accept vehicles the game refuses: police vehicles, the monster truck and other "special" vehicles.
-3. **An in-game menu** on top of it, once the rest works.
+## Install
 
-One thing at a time: goal 1 comes first.
+1. Install VISE 0.9.0 in your game folder.
+2. **Back up your save.**
+3. Unzip `AnythingGoes-1.0.0.zip` into the game folder. It adds `plugins/anything_goes.asi` and `scripts/anything_goes.luau`.
+4. Restart the game.
 
-## What's in the repo
+To uninstall, delete these two files. Sell your registered police vehicles first: we haven't tested what happens to them without the mod.
 
-| Path | What it is |
+## Vehicles
+
+| | |
 | --- | --- |
-| `scripts/anything_goes.luau` | The mod's script. **Page Down** gets the vehicle you're in ready for Moses (tracker off, stolen, can be resprayed) and shows the messages. |
-| `plugin/probe/anything_goes_probe.cpp` | The mod's VISE plugin, still a research build. On the same **Page Down**, makes the game take that one vehicle for its civilian version; your registered vehicles get the same by themselves. Also logs the game's questions about vehicles. **Ctrl + Page Up**: spoof off. **Ctrl + Shift + Page Up**: heavy capture of every native (60 s, slows the game down). |
-| `scripts/anything_goes_diag.luau` | Research tool. **Ctrl + Page Down**: logs what the game knows about a vehicle. Read-only. |
-| `tools/anything_goes_catalog.luau` | Research tool. Dumps the game's list of vehicle kits to `vise.log`. The game's base address inside must be set for each session. |
-| `docs/police-vehicles.md` | Every police vehicle in the game and its civilian version. |
-| `docs/findings.md` | What we've learned about how the game handles police and registered vehicles. |
+| **Tested in game** | Invetero Coquette D10, Vapid Lowline, Vapid Montagne |
+| **Should work, not tested yet** | '07 Bravado Buffalo, '19 Bravado Buffalo, '95 Bravado Bison 900, '98 Declasse Burrito, Bravado Bison 1800, Bravado Gauntlet Hellfire, Declasse Granger, Dinka Verus, Dundreary Landstalker XL, Mer-Can Blast, Pegassi Tempesta, Vapid Aleutian, Vapid Stanier G2, Western Sovereign 107 |
+| **Can't be kept yet** | '92 Mammoth Patriot, '99 Interstate Stockade, Airgator Airboat 09, Brute Police Riot, Buckingham Police Maverick, Decker Crake, Dingus Como, Dingus Garda, Hauners Brigade, L35P, Rugger Rhode |
+
+The last group has no civilian version in the game that the garage would accept, so the mod refuses them. Details in [`docs/police-vehicles.md`](docs/police-vehicles.md).
+
+**Tried one that isn't tested yet?** Open an issue with the vehicle's name, whether it registered, and whether it was delivered with its police look. If it failed, add the `AnythingGoes` lines of `vise.log`.
+
+## Known limits
+
+- Mod shops let your police vehicles in but offer few options and no engine upgrades. The specialist has nothing for them.
+- Other mods that change how vehicles are registered may conflict.
+
+## Next
+
+1. Engine upgrades on police vehicles.
+2. Other vehicles the game refuses to modify, like the monster truck.
+3. An in-game menu.
+
+## How it works
+
+Police vehicles have their own mod kit, with tags that Moses and the mod shops turn away. For your vehicles only, the plugin hides those tags and answers with the kit of the civilian version of the same model. The vehicle itself keeps its police kit. The mod never writes to the save file. The game does save the vehicles you register.
+
+The full research is in [`docs/findings.md`](docs/findings.md).
 
 ## Build
 
-`./build.sh` (needs `pip install ziglang`) builds `build/anything_goes_probe.asi`. Copy it to `<game>/plugins/` and restart the game.
+`pip install ziglang`, then `./build.sh`. It builds the mod, its zip, and a research plugin that logs the game's questions about vehicles (`plugin/probe/`). Never install both plugins at once. Research scripts: `scripts/anything_goes_diag.luau`, `tools/anything_goes_catalog.luau`.
 
-## Install (testers)
-
-1. Install VISE 0.9.0 in your game folder.
-2. Copy `build/anything_goes_probe.asi` into `<game>/plugins/` and `scripts/anything_goes.luau` into `<game>/scripts/`.
-3. Restart the game.
-
-## Rules for this project
-
-- No closed binaries from other mods: everything here is our own code, so it can be fixed.
-- No vehicle native is called while the game is loading or during a teleport (that's how another mod froze the game, see `docs/findings.md`).
-- Nothing touches the save directly.
-
-## Language
-
-Everything the mod shows or logs in game is in English, for compatibility.
+Contributions are welcome. Three rules: no closed binaries from other mods, no vehicle native while the game is loading or teleporting, and all in-game text in English.
 
 ## License
 
-MIT, see `LICENSE`.
+MIT, see `LICENSE`. Not affiliated with Rockstar Games or Take-Two Interactive.
