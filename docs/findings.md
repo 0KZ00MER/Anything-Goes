@@ -126,7 +126,16 @@ So registering isn't what blocks upgrades. The police Coquette and the Marshall 
 
 Marshall, reported in game (no capture): after clicking around, putting the **stock engine** back did go through, with its transaction. The car had come with a stage 1 or 2 engine. That fits the capture: the shop lists `40EA4741`, `FB44BBF7`, `EC0F1D8C`, `165D7228` in that order, the fitted one was the second, `FB44BBF7`, and the script stopped right after not finding it in the car's entry. Theory: the shop won't replace an engine that the entry doesn't hold. To test: with the stock engine back, buy a level again.
 
-Lead for the police car: the game lists parts from the vehicle's fitted **mod kit** (VISE docs: hash at mod component `+0x2E0`, set by `VEHICLE::SET_VEHICLE_MOD_KIT`, read by `_GET_MOD_KIT_ITEMS` and `_GET_MOD_SLOTS_FOR_VEHICLE`). The police preset may fit another kit with almost nothing in it; it does empty the paint slots. Not checked.
+Police Coquette against civilian Coquette, one capture each in the mod shop (2026-12-22):
+
+| | Marshall | Civilian Coquette | Police Coquette |
+| --- | --- | --- | --- |
+| Part slots the shop goes through | 142 | 179 | **128** |
+| Engine slot `0x1324C9DA` | yes | yes | **no** |
+
+59 slots of the civilian car never come up for the police one, the engine among them; 8 come up only for the police one (`0x03BC4FB4` is a menu with three choices). The menus opened weren't the same in both captures, so the exact counts are rough, but the engine slot is missing from the very first listing. No tag or other yes/no question decides it: the shop asks the game for the vehicle's slots and doesn't get them. So answering a question differently won't bring them back.
+
+Most likely cause: the fitted **mod kit** (VISE docs: hash at mod component `+0x2E0`, set by `VEHICLE::SET_VEHICLE_MOD_KIT`, read by `_GET_MOD_SLOTS_FOR_VEHICLE` and `_GET_MOD_KIT_ITEMS`), changed by the police preset. Next step, read-only: compare the kit of both cars. Then try the civilian kit on the police car and see whether the lightbar and decals stay.
 
 Lead for the specialist: a civilian Coquette is asked for the tags `{0x18C3233D, 0xBA36579A}` near the specialist and answers 1. Not seen yet on the police one.
 
