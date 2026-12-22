@@ -379,6 +379,7 @@ struct ItemPair {
 };
 constexpr ItemPair kItems[] = {
     {0x40AAA8F5, 0xC5D61E8B},  // Coquette D10
+    {0xD5B0C1FB, 0xE61A7EEB},  // Buffalo '19 (state trooper)
 };
 
 // Tags that lock a vehicle out of Register or of a mod shop. For your registered vehicles only a question made of
@@ -713,7 +714,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.7.1";
+const char kVersion[] = "0.7.2";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -770,7 +771,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.7.1: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, registered vehicles spoofed by themselves, Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.7.2: police check %s, vehicle questions watched, Ctrl + Page Up = spoof, registered vehicles spoofed by themselves, Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }

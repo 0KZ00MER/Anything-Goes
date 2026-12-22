@@ -98,7 +98,7 @@ Probe 0.7.0 answered "no" to every tag question, so it also hid `no_storage` on 
 | Model | Civilian item | Police item |
 | --- | --- | --- |
 | Coquette D10 (`0x96F79E5E3405B7E9`) | `0xC5D61E8B` | `0x40AAA8F5` |
-| Buffalo '19 (`0x006FB8715D528CAE`) | to find | `0xD5B0C1FB` (state trooper) |
+| Buffalo '19 (`0x006FB8715D528CAE`) | `0xE61A7EEB` (not registered yet) | `0xD5B0C1FB` (state trooper) |
 
 ## How the game keeps registered vehicles
 
