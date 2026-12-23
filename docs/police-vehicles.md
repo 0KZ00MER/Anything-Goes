@@ -41,3 +41,20 @@ Every vehicle kit with the `police` tag (`0x79FBB0C5`), read from the game's own
 | Hauners Brigade | `brigade` | `0x96948428` |
 | L35P | `lurepredator` | `0x24746B27` |
 | Rugger Rhode | `rhode` | `0x713D7D65` |
+
+## Taxis (1.1.0)
+
+Same method: the taxi kit has the `taxi` tag (`0xC703DB5F`) and the mod shop lock (`0xD21F1E31`), and the same model has a civilian kit.
+
+| Vehicle | Model | Taxi kit | Civilian kit | Tested in game |
+| --- | --- | --- | --- | --- |
+| Bravado Sojourn | `0xAFB9906D03F76A66` | `0x000EFAC4` | `0xAF55A8FB` | no |
+| Declasse Granger | `0x1226EFAFEE3CCE80` | `0x9AC32B0F` | `0x1456E9C9` | no |
+| Karin Allander | `0xF6A2671DB763F034` | `0x44D11AD0` | `0x15F4283D` | no |
+| Karin Vivanite | `0xBCAF15C845737BDD` | `0xD147010D` | `0xFA671EFE` | no |
+| Vapid Stanier G2 | `0xBF0A70C52349C98F` | `0xC9034744` | `0x4F76927A` | registered, delivered, sold (research build 0.10.0, VISE 0.9.7) |
+
+## Tried and left out
+
+- **'80 Interstate Yankee tow truck** (model `0x3F0D910B190DB6FC`, single kit `0xFC6A76CB`): Moses' door stays shut, see "Moses' door and the tow truck" in `findings.md`.
+- **Vapid Guardian TX2** (single kit `0x019B0403`): not tried.

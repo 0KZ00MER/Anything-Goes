@@ -1,6 +1,6 @@
-// anything_goes.cpp - Anything Goes: keep the police vehicles you steal (VISE plugin, game build 1.0.2.1 only).
+// anything_goes.cpp - Anything Goes: keep the police vehicles and taxis you steal (VISE plugin, game build 1.0.2.1 only).
 //
-// The game refuses police vehicles in two ways: their mod kit carries tags that Moses' garage and the mod shops turn
+// The game refuses these vehicles in two ways: their mod kit carries tags that Moses' garage and the mod shops turn
 // away, and that kit isn't one the collection can keep. For your vehicles only, this plugin answers "no" to those tag
 // questions and gives the kit of the civilian version of the same model. The vehicle itself isn't changed.
 //
@@ -210,7 +210,7 @@ void unhook(const vise_host_api_v1* host)
 }
 
 const char kName[] = "Anything Goes";
-const char kVersion[] = "1.1.0-dev";
+const char kVersion[] = "1.1.0";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -247,7 +247,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         return VISE_OK;
     }
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes %s: on, Page Down in a police vehicle to keep it", kVersion);
+    logf(VISE_LOG_INFO, "AnythingGoes %s: on, Page Down in a police vehicle or a taxi to keep it", kVersion);
     return VISE_OK;
 }
 

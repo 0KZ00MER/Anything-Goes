@@ -7,7 +7,7 @@
 // 1.0.2.1); one kit per model covers all its agencies and liveries.
 struct Vehicle {
     uint32_t kit;
-    uint32_t answer;  // the kit to answer with; the same one = only hide the lock tags; 0 = can't be kept yet
+    uint32_t answer;  // the kit to answer with; 0 = can't be kept yet
     const char* name;
 };
 constexpr Vehicle kVehicles[] = {
@@ -46,9 +46,6 @@ constexpr Vehicle kVehicles[] = {
     {0xC9034744, 0x4F76927A, "Vapid Stanier G2 taxi"},
     {0x9AC32B0F, 0x1456E9C9, "Declasse Granger taxi"},
     {0x000EFAC4, 0xAF55A8FB, "Bravado Sojourn taxi"},
-    // single kit, locked: being tested with their own kit
-    {0xFC6A76CB, 0xFC6A76CB, "'80 Interstate Yankee tow truck"},
-    {0x019B0403, 0x019B0403, "Vapid Guardian TX2"},
 };
 
 inline const Vehicle* find_vehicle(uint32_t kit)
@@ -62,6 +59,7 @@ inline const Vehicle* find_vehicle(uint32_t kit)
 constexpr uint32_t kLockTags[] = {
     0x79FBB0C5,  // joaat("police"), asked by Moses' Register
     0x71F14BE8,  // joaat("emergency"), asked by Moses' Register
+    0xBBE92A6F,  // asked by Moses' Register, name unknown: 1 on a taxi, 0 on a civilian car
     0xD21F1E31,  // asked by the mod shop, name unknown
     0x51989E3E,  // set on the Marshall (monster truck), name unknown: also asked when a car is brought out
 };

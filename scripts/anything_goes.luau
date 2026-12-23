@@ -8,7 +8,7 @@ local KEY = "PAGEDOWN"
 local ZERO = string.rep("\0", 16)
 local TRACKER, REGISTERED = 0x8C570222, 0x05C88851
 
--- item = {item to answer with, name}; same item = only the lock tags are hidden; false = can't be kept yet
+-- item = {item to answer with, name}; false = can't be kept yet
 -- (same list as plugin/vehicles.h)
 local LOCKED = {
   [0xF2ECAA9D] = {0x8FC5D841, "'07 Bravado Buffalo"},
@@ -44,8 +44,6 @@ local LOCKED = {
   [0xC9034744] = {0x4F76927A, "Vapid Stanier G2 taxi"},
   [0x9AC32B0F] = {0x1456E9C9, "Declasse Granger taxi"},
   [0x000EFAC4] = {0xAF55A8FB, "Bravado Sojourn taxi"},
-  [0xFC6A76CB] = {0xFC6A76CB, "'80 Interstate Yankee tow truck"},
-  [0x019B0403] = {0x019B0403, "Vapid Guardian TX2"},
 }
 local CIVILIAN = {}
 for _, p in pairs(LOCKED) do
@@ -77,7 +75,7 @@ local function make_ready()
     log(string.format("%s (%08X) refused, no accepted version", locked[2], item))
     return say(locked[2] .. " can't be kept yet, the game has no version the garage accepts")
   end
-  if locked and locked[1] ~= item then
+  if locked then
     log(string.format("%s still answers its own item %08X, plugin missing or too old", locked[2], item))
     return say("the plugin isn't answering, restart the game")
   end

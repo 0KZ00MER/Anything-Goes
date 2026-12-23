@@ -159,6 +159,16 @@ The police Coquette has fewer options than the civilian one, and its card says "
 
 The Buffalo '19 has a police version per agency (state trooper, Leonida and Vice City counties...), probably each with its own item. Probe 0.8.0 therefore looks the civilian item up by **model**, for any vehicle `_IS_LAW_ENFORCEMENT_VEHICLE` says yes to, whatever its item. One line per model covers all its liveries. A police model that isn't in the table gets a warning in the log. Not tested in game yet. To check: that another agency's Buffalo reports the same model (`0x006FB8715D528CAE`).
 
+## Taxis (2026-12-23, probe 0.10.0, VISE 0.9.7)
+
+A stolen Stanier G2 taxi was registered, delivered as a taxi and sold. The car keeps its taxi kit `0xC9034744`; the game is answered with `0x4F76927A`.
+
+Register also asks `_DOES_VEHICLE_HAVE_ANY_TAG(car, {0xBBE92A6F})`: 1 on the taxi, 0 on a civilian car. The probe hides every tag of the marked vehicle, the released plugin only those in `kLockTags`, so `0xBBE92A6F` was added there in 1.1.0 to give the same answers as in the test. Its name is unknown and it isn't among the kit tags read from the catalog. Whether it blocks Register by itself wasn't tested.
+
+## Moses' door and the tow truck (2026-12-23)
+
+A spawned '80 Interstate Yankee, marked, doesn't get in: the door stays shut. A civilian car spawned the same way gets in, so spawning isn't the cause. Capture in front of the door, about 4.5 times a second: decorator `0x4B4CB035` (0), tracker slot (0), trailer, cargobob, tow truck and attached entities (all 0), then `GET_ENTITY_MODEL` and **`MISC::GET_MODEL_DIMENSIONS`**, and nothing more about the vehicle. No tag question was logged there. Most likely the truck is refused for its size; the limit itself wasn't measured.
+
 ## How the game keeps registered vehicles
 
 - Not under the vehicle item: `_INVENTORY_GET_ITEM_QUANTITY_WITH_ITEMID` finds 0 for the civilian Coquette and the Mamba GT items although both are registered.
