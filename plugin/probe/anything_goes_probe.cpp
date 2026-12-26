@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "vise.h"
+#include "../door.h"
 #include "../vehicles.h"
 
 namespace {
@@ -373,7 +374,9 @@ constexpr uint64_t kCommitRva = 0x03E89820;    // INVENTORY::_INVENTORY_COMMIT_I
 constexpr uint64_t kMoveRva = 0x03E8AFA0;      // INVENTORY::_INVENTORY_MOVE_INVENTORY_ITEM(inventory, ...)
 constexpr uint64_t kTransactionRva = 0x03E8B290;  // INVENTORY::_INVENTORY_SET_TRANSACTION_INFO(inventory, ...)
 constexpr uint64_t kLinkRva = 0x03E90980;      // INVENTORY::_SET_ITEM_FOR_ENTITY(inventory, entity, item)
+constexpr uint64_t kSizeRva = 0x03E867B0;      // MISC::GET_MODEL_DIMENSIONS(model, min, max)
 constexpr int kMaxTags = 12;
+volatile uint64_t g_truck_model = 0;  // model of the marked vehicle when it's a truck, else 0
 
 
 struct Watch {
@@ -399,9 +402,10 @@ Watch g_watch[] = {
     {"move inventory item", kMoveRva, 0, nullptr, {}},
     {"set transaction info", kTransactionRva, 0, nullptr, {}},
     {"link item to entity", kLinkRva, 0, nullptr, {}},
+    {"model size", kSizeRva, 0, nullptr, {}},
 };
 constexpr int kWatches = sizeof g_watch / sizeof g_watch[0];
-constexpr int kFirstInventoryWatch = kWatches - 5;
+constexpr int kFirstInventoryWatch = kWatches - 6;
 
 struct Note {
     int watch;
@@ -539,6 +543,19 @@ uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
         }
     }
     uint64_t r = g_watch[W].original(a, b, c, d);
+    if (ok && rva == kSizeRva) {  // returns nothing, writes the two corners
+        float lo[3], hi[3];
+        if (n.args[0] && n.args[0] == g_truck_model && ctx->arg_count >= 3 && read_memory(n.args[1], lo, sizeof lo) &&
+            read_memory(n.args[2], hi, sizeof hi)) {
+            shrink(lo, hi);
+            memcpy((void*)n.args[1], lo, sizeof lo);
+            memcpy((void*)n.args[2], hi, sizeof hi);
+            n.spoofed = true;
+        }
+        n.args[1] = n.args[2] = 0;
+        note(n);
+        return r;
+    }
     if (ok && rva == kLinkRva) {  // returns nothing
         n.args[1] = n.args[2] = 0;
         note(n);
@@ -640,6 +657,7 @@ void mark_tick()
     if (!pressed) return;
     if (off) {
         set_mark(0, 0);
+        g_truck_model = 0;
         log_line(VISE_LOG_INFO, "AnythingGoes probe: spoof OFF");
         return;
     }
@@ -656,9 +674,19 @@ void mark_tick()
         logf(VISE_LOG_WARN, "AnythingGoes probe: %s (item %08X) has no civilian version, not marked", p->name, p->kit);
         return;
     }
+    uint64_t model = 0;
+    if (p && p->truck) {
+        c = {};
+        c.size = sizeof c;
+        c.arg_count = 2;
+        c.args[0] = v[0];
+        c.args[1] = v[1];
+        if (g_host->invoke_native(g_host->ctx, 0x6DEF2C9A2589560Cull, &c) == VISE_OK) model = c.returns[0];  // GET_ENTITY_MODEL
+    }
+    g_truck_model = model;
     set_mark(v[0], v[1]);
     logf(VISE_LOG_INFO, "AnythingGoes probe: spoof ON for vehicle %llX (%s, item %08X)", (unsigned long long)v[1],
-         p ? p->name : "not a police vehicle, or already spoofed", ok ? (uint32_t)c.returns[0] : 0);
+         p ? p->name : "not a police vehicle, or already spoofed", p ? p->kit : 0);
 }
 
 template <int W>
@@ -717,7 +745,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.10.0";
+const char kVersion[] = "0.11.0";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -774,7 +802,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.10.0: police check %s, Page Down = spoof the vehicle you're in, registered vehicles spoofed by themselves, Ctrl + Shift + Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.11.0: police check %s, Page Down = spoof the vehicle you're in, registered vehicles spoofed by themselves, Ctrl + Shift + Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }
