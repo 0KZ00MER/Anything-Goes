@@ -22,10 +22,11 @@ namespace {
 constexpr const char* kBuild = "1.0.2.1";
 constexpr uint64_t kTagRva = 0x04A80E20;   // VEHICLE::_DOES_VEHICLE_HAVE_ANY_TAG(vehicle, tags)
 constexpr uint64_t kItemRva = 0x04A829C0;  // VEHICLE::_GET_CURRENT_VEHICLE_ITEM(vehicle)
+constexpr uint64_t kSizeRva = 0x03E867B0;  // MISC::GET_MODEL_DIMENSIONS(model, min, max)
 constexpr uint64_t kLinkRva = 0x03E90980;  // INVENTORY::_SET_ITEM_FOR_ENTITY(inventory, entity, entry)
 
 const vise_host_api_v1* g_host = nullptr;
-vise_handle_t g_tick{}, g_tag_hook{}, g_item_hook{}, g_link_hook{};
+vise_handle_t g_tick{}, g_tag_hook{}, g_item_hook{}, g_link_hook{}, g_size_hook{};
 bool g_key_down = false;
 
 struct NativeCtx {  // the game's native call frame
@@ -35,7 +36,9 @@ struct NativeCtx {  // the game's native call frame
     int32_t reserved;
 };
 using HandlerFn = uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t);
-HandlerFn g_tag = nullptr, g_item = nullptr, g_link = nullptr;
+HandlerFn g_tag = nullptr, g_item = nullptr, g_link = nullptr, g_size = nullptr;
+volatile uint64_t g_truck_model = 0;  // model of the marked vehicle when it's a truck, else 0
+volatile LONG g_size_answers = 0;
 
 void logf(vise_log_level_t level, const char* fmt, ...)
 {
@@ -62,6 +65,14 @@ bool is_mine(uint64_t a, uint64_t b)
     for (int i = 0; i < kMine && !found; i++) found = g_mine[i][0] == a && g_mine[i][1] == b;
     ReleaseSRWLockShared(&g_lock);
     return found;
+}
+
+bool is_marked(uint64_t a, uint64_t b)
+{
+    AcquireSRWLockShared(&g_lock);
+    const bool m = (a || b) && g_mine[0][0] == a && g_mine[0][1] == b;
+    ReleaseSRWLockShared(&g_lock);
+    return m;
 }
 
 void mark(uint64_t a, uint64_t b)
@@ -113,11 +124,45 @@ bool only_lock_tags(uint64_t array)
 
 bool usable(const NativeCtx* c, int args) { return c && c->args && c->arg_count >= args && c->arg_count <= 32; }
 
+// Sizes, metres: the game's Stanier G2, a car Moses' door lets in, rounded down.
+constexpr float kDoorSize[3] = {2.2f, 5.4f, 1.5f};
+
+// Shrinks a model's bounds to kDoorSize: around the centre for width and length, from the ground for height.
+void shrink(float lo[3], float hi[3])
+{
+    for (int i = 0; i < 3; i++) {
+        if (!(hi[i] - lo[i] > kDoorSize[i])) continue;
+        if (i < 2) lo[i] = (lo[i] + hi[i] - kDoorSize[i]) / 2;
+        hi[i] = lo[i] + kDoorSize[i];
+    }
+}
+
 // Each detour notes the arguments first (the result may be written over them), then runs the game's own function.
+// Test build: what the game asks about the marked truck, each different question once.
+void log_question(uint64_t array)
+{
+    static uint32_t seen[32];
+    static volatile LONG count = 0;
+    struct { uint64_t type; uint32_t count, capacity; uint64_t element, flags, data_type; } head{};
+    uint32_t tags[4] = {};
+    if (!read_memory(array, &head, sizeof head) || head.element != 4 || !head.count) return;
+    const uint32_t n = head.count < 4 ? head.count : 4;
+    if (!read_memory(array + 0x28, tags, 4 * n)) return;
+    const uint32_t id = (tags[0] * 31 + tags[1]) * 31 + tags[2] * 7 + tags[3] + head.count;
+    for (uint32_t s : seen)
+        if (s == id) return;
+    const LONG at = InterlockedIncrement(&count) - 1;
+    if (at >= 32) return;
+    seen[at] = id;
+    logf(VISE_LOG_INFO, "AnythingGoes: truck has tag? %u tag(s): %08X %08X %08X %08X", head.count, tags[0], tags[1],
+         tags[2], tags[3]);
+}
+
 uint64_t tag_detour(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
 {
     auto* ctx = (NativeCtx*)a;
     const bool hide = usable(ctx, 3) && is_mine(ctx->args[0], ctx->args[1]) && only_lock_tags(ctx->args[2]);
+    if (g_truck_model && usable(ctx, 3) && is_marked(ctx->args[0], ctx->args[1])) log_question(ctx->args[2]);
     const uint64_t r = g_tag(a, b, c, d);
     if (hide && ctx->result) *ctx->result = 0;
     return r;
@@ -131,6 +176,26 @@ uint64_t item_detour(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
     if (mine && ctx->result) {
         const Vehicle* p = find_vehicle((uint32_t)*ctx->result);
         if (p && p->answer) *ctx->result = (uint64_t)(int64_t)(int32_t)p->answer;
+    }
+    return r;
+}
+
+uint64_t size_detour(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
+{
+    auto* ctx = (NativeCtx*)a;
+    const bool truck = usable(ctx, 3) && ctx->args[0] && ctx->args[0] == g_truck_model;
+    const uint64_t out_lo = truck ? ctx->args[1] : 0, out_hi = truck ? ctx->args[2] : 0;
+    const uint64_t r = g_size(a, b, c, d);
+    float lo[3], hi[3];
+    if (truck && read_memory(out_lo, lo, sizeof lo) && read_memory(out_hi, hi, sizeof hi)) {
+        const float was[3] = {hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]};
+        shrink(lo, hi);
+        memcpy((void*)out_lo, lo, sizeof lo);
+        memcpy((void*)out_hi, hi, sizeof hi);
+        const LONG n = InterlockedIncrement(&g_size_answers);
+        if (n == 1 || n == 10 || n == 100 || n == 1000)
+            logf(VISE_LOG_INFO, "AnythingGoes: truck size asked %ld time(s), %.2f x %.2f x %.2f answered as %.2f x %.2f x %.2f",
+                 n, was[0], was[1], was[2], hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
     }
     return r;
 }
@@ -182,7 +247,11 @@ void VISE_CALL on_tick(void*, double)
         logf(VISE_LOG_INFO, "AnythingGoes: %s can't be kept yet", p->name);
         return;
     }
+    uint64_t model[2] = {};
+    if (p->truck) ask(0x6DEF2C9A2589560Cull, v, 2, model);  // GET_ENTITY_MODEL
     mark(v[0], v[1]);
+    g_truck_model = model[0];
+    g_size_answers = 0;
     logf(VISE_LOG_INFO, "AnythingGoes: %s marked", p->name);
 }
 
@@ -202,7 +271,7 @@ bool hook(uint64_t rva, HandlerFn detour, HandlerFn* original, vise_handle_t* ha
 
 void unhook(const vise_host_api_v1* host)
 {
-    vise_handle_t* const all[] = {&g_link_hook, &g_item_hook, &g_tag_hook};
+    vise_handle_t* const all[] = {&g_size_hook, &g_link_hook, &g_item_hook, &g_tag_hook};
     for (vise_handle_t* h : all) {
         if (vise_handle_valid(*h) && host->unregister_hook) host->unregister_hook(host->ctx, *h);
         *h = {};
@@ -210,7 +279,7 @@ void unhook(const vise_host_api_v1* host)
 }
 
 const char kName[] = "Anything Goes";
-const char kVersion[] = "1.1.0";
+const char kVersion[] = "1.2.0-dev1";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -239,9 +308,9 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         logf(VISE_LOG_WARN, "AnythingGoes %s: needs game build %s and VISE hooks, staying off", kVersion, kBuild);
         return VISE_OK;
     }
-    // All three or nothing: half of them would register a vehicle the garage can't keep.
+    // All or nothing: half of them would register a vehicle the garage can't keep.
     if (!hook(kTagRva, &tag_detour, &g_tag, &g_tag_hook) || !hook(kItemRva, &item_detour, &g_item, &g_item_hook) ||
-        !hook(kLinkRva, &link_detour, &g_link, &g_link_hook)) {
+        !hook(kLinkRva, &link_detour, &g_link, &g_link_hook) || !hook(kSizeRva, &size_detour, &g_size, &g_size_hook)) {
         unhook(host);
         logf(VISE_LOG_WARN, "AnythingGoes %s: staying off (is another version of the mod installed?)", kVersion);
         return VISE_OK;

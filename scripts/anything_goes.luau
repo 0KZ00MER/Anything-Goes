@@ -44,6 +44,7 @@ local LOCKED = {
   [0xC9034744] = {0x4F76927A, "Vapid Stanier G2 taxi"},
   [0x9AC32B0F] = {0x1456E9C9, "Declasse Granger taxi"},
   [0x000EFAC4] = {0xAF55A8FB, "Bravado Sojourn taxi"},
+  [0x52BD63A8] = {0x52BD63A8, "'97 Interstate Benson"}, -- truck, already a civilian kit
 }
 local CIVILIAN = {}
 for _, p in pairs(LOCKED) do
@@ -75,7 +76,7 @@ local function make_ready()
     log(string.format("%s (%08X) refused, no accepted version", locked[2], item))
     return say(locked[2] .. " can't be kept yet, the game has no version the garage accepts")
   end
-  if locked then
+  if locked and locked[1] ~= item then
     log(string.format("%s still answers its own item %08X, plugin missing or too old", locked[2], item))
     return say("the plugin isn't answering, restart the game")
   end

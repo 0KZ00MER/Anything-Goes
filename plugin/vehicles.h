@@ -9,6 +9,7 @@ struct Vehicle {
     uint32_t kit;
     uint32_t answer;  // the kit to answer with; 0 = can't be kept yet
     const char* name;
+    bool truck = false;  // too big for Moses' door: the mod gives the door the size of a car
 };
 constexpr Vehicle kVehicles[] = {
     // police
@@ -46,6 +47,8 @@ constexpr Vehicle kVehicles[] = {
     {0xC9034744, 0x4F76927A, "Vapid Stanier G2 taxi"},
     {0x9AC32B0F, 0x1456E9C9, "Declasse Granger taxi"},
     {0x000EFAC4, 0xAF55A8FB, "Bravado Sojourn taxi"},
+    // trucks (civilian: same kit both ways)
+    {0x52BD63A8, 0x52BD63A8, "'97 Interstate Benson", true},
 };
 
 inline const Vehicle* find_vehicle(uint32_t kit)
