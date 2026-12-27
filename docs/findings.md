@@ -169,6 +169,11 @@ Register also asks `_DOES_VEHICLE_HAVE_ANY_TAG(car, {0xBBE92A6F})`: 1 on the tax
 
 A spawned '80 Interstate Yankee, marked, doesn't get in: the door stays shut. A civilian car spawned the same way gets in, so spawning isn't the cause. Capture in front of the door, about 4.5 times a second: decorator `0x4B4CB035` (0), tracker slot (0), trailer, cargobob, tow truck and attached entities (all 0), then `GET_ENTITY_MODEL` and **`MISC::GET_MODEL_DIMENSIONS`**, and nothing more about the vehicle. No tag question was logged there. Most likely the truck is refused for its size; the limit itself wasn't measured.
 
+### The Benson at Moses (2026-12-27, probe 0.11.0)
+
+- The car-carrying Interstate '97 Benson (model `0xB1AABBE379E6C06B`, kit `0x52BD63A8`) is refused at the door too. Answering `GET_MODEL_DIMENSIONS` with a car's size (2.20 x 5.40 x 1.50 m) while it's marked opens the door: **it was the size**. The rear sticks out and the door closes on it.
+- Inside, Register and Sell are locked: "Can't make this your vehicle". Every `_DOES_VEHICLE_HAVE_ANY_TAG` question was answered 0. Right next to them, each time the menu is worked out, Moses asks **`_DOES_VEHICLE_HAVE_ALL_TAGS`**: 1 on the Benson and on the Yankee tow truck, 0 on the Stanier G2 and the other cars logged. Next test (probe 0.12.0): answer 0 for the marked vehicle, and log which tags are asked.
+
 ## How the game keeps registered vehicles
 
 - Not under the vehicle item: `_INVENTORY_GET_ITEM_QUANTITY_WITH_ITEMID` finds 0 for the civilian Coquette and the Mamba GT items although both are registered.

@@ -368,6 +368,7 @@ struct NativeCtx {  // the game's native call frame, build 1.0.2.1
 };
 
 constexpr uint64_t kTagRva = 0x04A80E20;  // VEHICLE::_DOES_VEHICLE_HAVE_ANY_TAG(vehicle, tags)
+constexpr uint64_t kAllTagsRva = 0x04A80DB0;   // VEHICLE::_DOES_VEHICLE_HAVE_ALL_TAGS(vehicle, tags)
 constexpr uint64_t kItemRva = 0x04A829C0;      // VEHICLE::_GET_CURRENT_VEHICLE_ITEM(vehicle)
 constexpr uint64_t kAddItemRva = 0x03E89270;   // INVENTORY::_INVENTORY_ADD_ITEM_BY_GUID(inventory, item)
 constexpr uint64_t kCommitRva = 0x03E89820;    // INVENTORY::_INVENTORY_COMMIT_ITEM_CHANGE(inventory, ...)
@@ -392,7 +393,7 @@ Watch g_watch[] = {
     {"is stolen", 0x04A8A8A0, 2, nullptr, {}},
     {"model value", 0x04A86DB0, 0, nullptr, {}},
     {"vehicle item", kItemRva, 2, nullptr, {}},
-    {"has all tags", 0x04A80DB0, 2, nullptr, {}},
+    {"has all tags", kAllTagsRva, 2, nullptr, {}},
     {"store state", 0x04A95AA0, 2, nullptr, {}},
     {"add to stored states", 0x04A7E690, 2, nullptr, {}},
     {"add to stored vehicles", 0x04A7E700, 2, nullptr, {}},
@@ -520,7 +521,7 @@ uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
     // Arguments first: the result may be written over them.
     bool ok = ctx && ctx->args && ctx->arg_count >= 1 && ctx->arg_count <= 32;
     for (int i = 0; ok && i < 3 && i < ctx->arg_count; i++) n.args[i] = ctx->args[i];
-    if (ok && g_watch[W].rva == kTagRva && ctx->arg_count >= 3) {
+    if (ok && (g_watch[W].rva == kTagRva || g_watch[W].rva == kAllTagsRva) && ctx->arg_count >= 3) {
         // A script array: +8 count (low half) and capacity, +0x10 element size (4), the tags from +0x28.
         struct { uint64_t type; uint32_t count, capacity; uint64_t element, flags, data_type; } head{};
         if (read_memory(n.args[2], &head, sizeof head) && head.element == 4 && head.count > 0 &&
@@ -563,7 +564,8 @@ uint64_t watched(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
     }
     if (!ok || !ctx->result) return r;
     n.result = *ctx->result;
-    if (g_watch[W].rva == kTagRva && (uint32_t)n.result != 0 && hide_tags(n)) {
+    if ((rva == kTagRva || (rva == kAllTagsRva && spoof_level(n.args[0], n.args[1]) == 2)) &&
+        (uint32_t)n.result != 0 && hide_tags(n)) {
         *ctx->result = 0;
         n.spoofed = true;
     }
@@ -745,7 +747,7 @@ void log_bytes(const char* what, uint64_t rva)
 }
 
 const char kName[] = "Anything Goes probe";
-const char kVersion[] = "0.11.0";
+const char kVersion[] = "0.12.0";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace
@@ -802,7 +804,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     hook_watch<0>(host);
     host->register_tick(host->ctx, &on_tick, nullptr, &g_tick);
-    logf(VISE_LOG_INFO, "AnythingGoes probe 0.11.0: police check %s, Page Down = spoof the vehicle you're in, registered vehicles spoofed by themselves, Ctrl + Shift + Page Up capture %s",
+    logf(VISE_LOG_INFO, "AnythingGoes probe 0.12.0: police check %s, Page Down = spoof the vehicle you're in, registered vehicles spoofed by themselves, Ctrl + Shift + Page Up capture %s",
          vise_handle_valid(g_hook) ? "watched (answers unchanged)" : "not watched", g_tracer_ok ? "ready" : "off");
     return VISE_OK;
 }
