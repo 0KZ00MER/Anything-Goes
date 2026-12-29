@@ -4,7 +4,7 @@
 
 Steal a police vehicle or a taxi in **GTA VI on PC**, register it at Moses' garage and keep it. Scooter Bros delivers it with its police or taxi look, and you can sell it like any other car.
 
-Single-player mod for game build **1.0.2.1** (Xbox Series build run through Vodka, tested on 0.9.0), built on **[VISE](https://github.com/letilav0/vise)** (tested on 0.9.0 and 0.9.7).
+Single-player mod for game build **1.0.2.1** (Xbox Series build), built on **[VISE](https://github.com/letilav0/vise)**. 1.1.0 was last tested with Tequila and VISE 1.2.1. Earlier tests used Vodka and VISE 0.9.0 and 0.9.7.
 
 ## How to use it
 
@@ -16,10 +16,10 @@ The agency or county doesn't matter: it's only the livery.
 
 ## Install
 
-1. Install VISE (0.9.0 or 0.9.7) in the folder that contains `vodka.exe`.
+1. Install VISE in your runner's folder, the one that holds the `plugins` and `scripts` folders. With Tequila, that's the folder that contains `tequila-launcher.exe`.
 2. **Back up your save.**
-3. Unzip `AnythingGoes-1.1.0.zip` into the folder that contains `vodka.exe`. It adds `plugins/anything_goes.asi` and `scripts/anything_goes.luau`.
-4. Restart the game.
+3. Close the game and unzip `AnythingGoes-1.1.0.zip` into that folder, over the older files if you had 1.0.0. It adds `plugins/anything_goes.asi` and `scripts/anything_goes.luau`.
+4. Start the game.
 
 To uninstall, delete these two files. Sell your registered police vehicles and taxis first: we haven't tested what happens to them without the mod.
 
@@ -27,8 +27,8 @@ To uninstall, delete these two files. Sell your registered police vehicles and t
 
 | | |
 | --- | --- |
-| **Tested in game** | Invetero Coquette D10, Vapid Lowline, Vapid Montagne, Vapid Stanier G2 (police and taxi) |
-| **Should work, not tested yet** | '07 Bravado Buffalo, '19 Bravado Buffalo, '95 Bravado Bison 900, '98 Declasse Burrito, Bravado Bison 1800, Bravado Gauntlet Hellfire, Declasse Granger, Dinka Verus, Dundreary Landstalker XL, Mer-Can Blast, Pegassi Tempesta, Vapid Aleutian, Western Sovereign 107. Taxis: Bravado Sojourn, Declasse Granger, Karin Allander, Karin Vivanite |
+| **Tested in game** | Invetero Coquette D10, Vapid Lowline, Vapid Montagne, Vapid Stanier G2 (police and taxi), Bravado Sojourn (taxi, registration only so far) |
+| **Should work, not tested yet** | '07 Bravado Buffalo, '19 Bravado Buffalo, '95 Bravado Bison 900, '98 Declasse Burrito, Bravado Bison 1800, Bravado Gauntlet Hellfire, Declasse Granger, Dinka Verus, Dundreary Landstalker XL, Mer-Can Blast, Pegassi Tempesta, Vapid Aleutian, Western Sovereign 107. Taxis: Declasse Granger, Karin Allander, Karin Vivanite |
 | **Can't be kept yet** | '92 Mammoth Patriot, '99 Interstate Stockade, Airgator Airboat 09, Brute Police Riot, Buckingham Police Maverick, Decker Crake, Dingus Como, Dingus Garda, Hauners Brigade, L35P, Rugger Rhode |
 
 The last group has no civilian version in the game that the garage would accept, so the mod refuses them. The '80 Interstate Yankee tow truck isn't supported either: Moses' door stays shut in front of it, most likely because of its size. Details in [`docs/police-vehicles.md`](docs/police-vehicles.md).

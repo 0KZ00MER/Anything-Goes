@@ -48,7 +48,7 @@ Same method: the taxi kit has the `taxi` tag (`0xC703DB5F`) and the mod shop loc
 
 | Vehicle | Model | Taxi kit | Civilian kit | Tested in game |
 | --- | --- | --- | --- | --- |
-| Bravado Sojourn | `0xAFB9906D03F76A66` | `0x000EFAC4` | `0xAF55A8FB` | no |
+| Bravado Sojourn | `0xAFB9906D03F76A66` | `0x000EFAC4` | `0xAF55A8FB` | registered (1.1.0, Tequila, VISE 1.2.1) |
 | Declasse Granger | `0x1226EFAFEE3CCE80` | `0x9AC32B0F` | `0x1456E9C9` | no |
 | Karin Allander | `0xF6A2671DB763F034` | `0x44D11AD0` | `0x15F4283D` | no |
 | Karin Vivanite | `0xBCAF15C845737BDD` | `0xD147010D` | `0xFA671EFE` | no |
