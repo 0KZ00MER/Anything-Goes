@@ -29,7 +29,7 @@ To uninstall, delete these two files. Sell your registered police vehicles and t
 
 | | |
 | --- | --- |
-| **Tested in game** | Invetero Coquette D10, Vapid Lowline, Vapid Montagne, Vapid Stanier G2 (police and taxi), Bravado Gauntlet Hellfire (unmarked version, registration only so far), Bravado Sojourn (taxi, registration only so far) |
+| **Tested in game** | Invetero Coquette D10, Vapid Lowline, Vapid Montagne, Vapid Stanier G2 (police and taxi), Bravado Gauntlet Hellfire (unmarked version), Bravado Sojourn (taxi, registration only so far) |
 | **Should work, not tested yet** | '07 Bravado Buffalo, '19 Bravado Buffalo, '95 Bravado Bison 900, '98 Declasse Burrito, Bravado Bison 1800, Declasse Granger, Dinka Verus, Dundreary Landstalker XL, Mer-Can Blast, Pegassi Tempesta, Vapid Aleutian, Western Sovereign 107. Taxis: Declasse Granger, Karin Allander, Karin Vivanite |
 | **Can't be kept yet** | '92 Mammoth Patriot, '99 Interstate Stockade, Airgator Airboat 09, Brute Police Riot, Buckingham Police Maverick, Decker Crake, Dingus Como, Dingus Garda, Hauners Brigade, L35P, Rugger Rhode |
 

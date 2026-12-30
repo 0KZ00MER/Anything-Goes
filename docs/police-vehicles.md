@@ -13,7 +13,7 @@ Every vehicle kit with the `police` tag (`0x79FBB0C5`), read from the game's own
 | '95 Bravado Bison 900 | `bison900` | `0xD64503B7` | `0x55A7A961` | 17 / 229 | no |
 | '98 Declasse Burrito | `burrito` | `0x07EF3140` | `0xB662C1F3` | 18 / 312 | no |
 | Bravado Bison 1800 | `bison1800` | `0x70612BE3` | `0xB15D46FF` | 80 / 157 | no |
-| Bravado Gauntlet Hellfire | `gauntlet4` | `0x672D55BC` | `0x90680C90` | 30 / 107 | registered (unmarked version, 1.1.1) |
+| Bravado Gauntlet Hellfire | `gauntlet4` | `0x672D55BC` | `0x90680C90` | 30 / 107 | registered, delivered, offered for sale (unmarked version, 1.1.1) |
 | Declasse Granger | `granger` | `0xEFA1BC7E` | `0x1456E9C9` | 34 / 114 | no |
 | Dinka Verus | `verus` | `0x0CC920FF` | `0xAB6613EB` | 10 / 59 | no |
 | Dundreary Landstalker XL | `landstalker2` | `0xFA0FA8ED` | `0x31976EFF` | 26 / 82 | no |
