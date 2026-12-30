@@ -9,8 +9,10 @@ Single-player mod for game build **1.0.2.1** (Xbox Series build), built on **[VI
 ## How to use it
 
 1. Steal a police vehicle or a taxi and stay in it.
-2. Press **Page Down**. A message tells you whether it can be kept.
+2. Press **Page Down** before you register it. A message tells you whether it can be kept.
 3. Drive it to Moses and register it. You need a free garage space.
+
+If you register it without pressing Page Down first, the game may accept it without keeping it: white icon on the map, not in the Scooter Bros app. Press Page Down in it, then register it again.
 
 The agency or county doesn't matter: it's only the livery.
 
@@ -18,7 +20,7 @@ The agency or county doesn't matter: it's only the livery.
 
 1. Install VISE in your runner's folder, the one that holds the `plugins` and `scripts` folders. With Tequila, that's the folder that contains `tequila-launcher.exe`.
 2. **Back up your save.**
-3. Close the game and unzip `AnythingGoes-1.1.0.zip` into that folder, over the older files if you had 1.0.0. It adds `plugins/anything_goes.asi` and `scripts/anything_goes.luau`.
+3. Close the game and unzip `AnythingGoes-1.1.1.zip` into that folder, over the older files if you had an older version. It adds `plugins/anything_goes.asi` and `scripts/anything_goes.luau`.
 4. Start the game.
 
 To uninstall, delete these two files. Sell your registered police vehicles and taxis first: we haven't tested what happens to them without the mod.
@@ -38,7 +40,7 @@ The last group has no civilian version in the game that the garage would accept,
 ## Known limits
 
 - Mod shops let your police vehicles in (not tried with a taxi) but offer few options and no engine upgrades. The specialist has nothing for them.
-- Other mods that change how vehicles are registered may conflict.
+- Other mods that unlock Moses' garage or change how vehicles are registered may conflict: vehicles can then look registered without being kept.
 
 ## Next
 

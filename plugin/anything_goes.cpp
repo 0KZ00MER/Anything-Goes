@@ -27,6 +27,13 @@ constexpr uint64_t kLinkRva = 0x03E90980;  // INVENTORY::_SET_ITEM_FOR_ENTITY(in
 const vise_host_api_v1* g_host = nullptr;
 vise_handle_t g_tick{}, g_tag_hook{}, g_item_hook{}, g_link_hook{};
 bool g_key_down = false;
+// The mark waits this long after the key: until then the vehicle still answers its own kit, which is how the script
+// tells a vehicle that was registered without the mod from one that is really kept.
+constexpr ULONGLONG kMarkDelayMs = 200;
+ULONGLONG g_mark_at = 0;
+#ifdef AG_TEST
+bool g_tags_only = false, g_ctrl = false;  // test build: hide the tags but not the kit, to get a wrongly registered vehicle on purpose
+#endif
 
 struct NativeCtx {  // the game's native call frame
     uint64_t* args;
@@ -63,6 +70,17 @@ bool is_mine(uint64_t a, uint64_t b)
     ReleaseSRWLockShared(&g_lock);
     return found;
 }
+
+#ifdef AG_TEST
+bool is_linked(uint64_t a, uint64_t b)
+{
+    bool found = false;
+    AcquireSRWLockShared(&g_lock);
+    for (int i = 1; i < kMine && !found; i++) found = g_mine[i][0] == a && g_mine[i][1] == b;
+    ReleaseSRWLockShared(&g_lock);
+    return found;
+}
+#endif
 
 void mark(uint64_t a, uint64_t b)
 {
@@ -128,6 +146,9 @@ uint64_t item_detour(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
     auto* ctx = (NativeCtx*)a;
     const bool mine = usable(ctx, 2) && is_mine(ctx->args[0], ctx->args[1]);
     const uint64_t r = g_item(a, b, c, d);
+#ifdef AG_TEST
+    if (mine && g_tags_only && !is_linked(ctx->args[0], ctx->args[1])) return r;
+#endif
     if (mine && ctx->result) {
         const Vehicle* p = find_vehicle((uint32_t)*ctx->result);
         if (p && p->answer) *ctx->result = (uint64_t)(int64_t)(int32_t)p->answer;
@@ -141,6 +162,9 @@ uint64_t link_detour(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
     uint64_t entry[2] = {};
     if (usable(ctx, 4) && read_memory(ctx->args[3], entry, sizeof entry))
         link_vehicle(ctx->args[1], ctx->args[2], entry[0] || entry[1]);  // empty entry = put away
+#ifdef AG_TEST
+    logf(VISE_LOG_INFO, "AnythingGoes test: link, entry %llX %llX", (unsigned long long)entry[0], (unsigned long long)entry[1]);
+#endif
     return g_link(a, b, c, d);
 }
 
@@ -167,10 +191,25 @@ bool held(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
 
 void VISE_CALL on_tick(void*, double)
 {
-    const bool down = held(VK_NEXT) && !held(VK_CONTROL) && !held(VK_SHIFT) && game_in_front();
+#ifdef AG_TEST
+    const bool ctrl = held(VK_CONTROL);
+#else
+    const bool ctrl = false;
+#endif
+    const bool down = held(VK_NEXT) && (ctrl || !held(VK_CONTROL)) && !held(VK_SHIFT) && game_in_front();
     const bool pressed = down && !g_key_down;
     g_key_down = down;
-    if (!pressed) return;
+    if (pressed) {
+        g_mark_at = GetTickCount64() + kMarkDelayMs;
+#ifdef AG_TEST
+        g_ctrl = ctrl;
+#endif
+    }
+    if (!g_mark_at || GetTickCount64() < g_mark_at) return;
+    g_mark_at = 0;
+#ifdef AG_TEST
+    g_tags_only = g_ctrl;
+#endif
     uint64_t r[2] = {}, v[2] = {};
     if (!ask(0x6471F11FF69D8A77ull, nullptr, 0, r) || (!r[0] && !r[1])) return;  // PLAYER_PED_ID
     const uint64_t who[3] = {r[0], r[1], 0};
@@ -210,7 +249,7 @@ void unhook(const vise_host_api_v1* host)
 }
 
 const char kName[] = "Anything Goes";
-const char kVersion[] = "1.1.0";
+const char kVersion[] = "1.1.1";
 const char kAuthor[] = "0KZ00MER";
 
 }  // namespace

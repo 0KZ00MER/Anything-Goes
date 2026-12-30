@@ -65,10 +65,16 @@ local function make_ready()
   local me = call("PLAYER::PLAYER_PED_ID", "->h")
   local v = valid(me) and call("PED::GET_VEHICLE_PED_IS_USING", "h,b->h", me, false) or nil
   if not valid(v) then return say("get in the vehicle first") end
-  if call("DECORATOR::DECOR_GET_BOOL", "h,i32->b", v, REGISTERED) == true then
+  -- The game marks a vehicle as registered even when it went through Moses with a kit the collection can't keep:
+  -- white icon on the map, not in Scooter Bros. A kept one is linked by the plugin and answers its civilian item at
+  -- once; the other still answers its own item, because the plugin waits 200 ms after the key before marking it.
+  local registered = call("DECORATOR::DECOR_GET_BOOL", "h,i32->b", v, REGISTERED) == true
+  local before = item_of(v)
+  if registered and not LOCKED[before] then
+    log(string.format("already registered, item %08X", before))
     return say("this one is already yours")
   end
-  vise.wait(300) -- the plugin has seen the key by now: a listed vehicle must answer with its other item
+  vise.wait(500) -- the plugin has marked it by now: a listed vehicle must answer with its other item
   local item = item_of(v)
   local locked = LOCKED[item]
   if locked and not locked[1] then
@@ -77,7 +83,7 @@ local function make_ready()
   end
   if locked then
     log(string.format("%s still answers its own item %08X, plugin missing or too old", locked[2], item))
-    return say("the plugin isn't answering, restart the game")
+    return say("the plugin isn't answering. Restart the game, or remove other mods that unlock Moses' garage")
   end
   if not CIVILIAN[item] then
     log(string.format("not in the list, item %08X", item))
@@ -91,8 +97,16 @@ local function make_ready()
   call("VEHICLE::SET_VEHICLE_IS_STOLEN", "h,b->", v, true)
   call("0x83EC5DAEB55542D8", "h,b->", v, true) -- SET_CAN_RESPRAY_VEHICLE
   local name = CIVILIAN[item]
+  if registered then
+    call("DECORATOR::DECOR_SET_BOOL", "h,i32,b->b", v, REGISTERED, false)
+    log(string.format("%s was registered without the mod (item %08X), registered mark now %s", name, before,
+      tostring(call("DECORATOR::DECOR_GET_BOOL", "h,i32->b", v, REGISTERED))))
+  end
   log(string.format("%s ready, item %08X, model %s, tracker %08X", name, item,
     tostring(call("ENTITY::GET_ENTITY_MODEL", "h->u64", v)), tracker))
+  if registered then
+    return say(name .. " was registered but not kept. It's ready now, register it again at Moses")
+  end
   say(name .. " ready, take it to Moses and register it")
 end
 
