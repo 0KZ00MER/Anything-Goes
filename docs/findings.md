@@ -165,6 +165,15 @@ A stolen Stanier G2 taxi was registered, delivered as a taxi and sold. The car k
 
 Register also asks `_DOES_VEHICLE_HAVE_ANY_TAG(car, {0xBBE92A6F})`: 1 on the taxi, 0 on a civilian car. The probe hides every tag of the marked vehicle, the released plugin only those in `kLockTags`, so `0xBBE92A6F` was added there in 1.1.0 to give the same answers as in the test. Its name is unknown and it isn't among the kit tags read from the catalog. Whether it blocks Register by itself wasn't tested.
 
+## Registered but not kept (2026-12-30, 1.1.1, VISE 1.2.1)
+
+Reported by a player: police cars called "already yours" by the mod, with a white icon on the map and missing from Scooter Bros. Reproduced with an unmarked Gauntlet Hellfire, tags hidden but its own kit left visible:
+
+- Register goes through with no payment and no "is registered" message, `_SET_ITEM_FOR_ENTITY` is never called, and the game still sets decorator `0x05C88851` to true. So that decorator alone doesn't prove a vehicle is kept.
+- Page Down (1.1.1) sees its own kit still answered, clears the decorator and marks the car. Registering again is paid, confirmed, linked to an entry, and the car shows up in Scooter Bros.
+
+The unmarked preset (`0x01C36064`) has the same police kit as the marked cars, `0x672D55BC`. How the player got past Register without the mod isn't known; another mod that hides the tags would do it.
+
 ## Moses' door and the tow truck (2026-12-23)
 
 A spawned '80 Interstate Yankee, marked, doesn't get in: the door stays shut. A civilian car spawned the same way gets in, so spawning isn't the cause. Capture in front of the door, about 4.5 times a second: decorator `0x4B4CB035` (0), tracker slot (0), trailer, cargobob, tow truck and attached entities (all 0), then `GET_ENTITY_MODEL` and **`MISC::GET_MODEL_DIMENSIONS`**, and nothing more about the vehicle. No tag question was logged there. Most likely the truck is refused for its size; the limit itself wasn't measured.
