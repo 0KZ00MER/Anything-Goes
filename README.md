@@ -4,7 +4,7 @@
 
 Steal a police vehicle or a taxi in **GTA VI on PC**, register it at Moses' garage and keep it. Scooter Bros delivers it with its police or taxi look, and you can sell it like any other car.
 
-Single-player mod for game build **1.0.2.1** (Xbox Series build), built on **[VISE](https://github.com/letilav0/vise)**. 1.1.0 was last tested with Tequila and VISE 1.2.1. Earlier tests used Vodka and VISE 0.9.0 and 0.9.7.
+Single-player mod for game build **1.0.2.1** (Xbox Series build), built on **[VISE](https://github.com/letilav0/vise)**. 1.1.1 was last tested with Tequila and VISE 1.2.1. Earlier tests used Vodka and VISE 0.9.0 and 0.9.7.
 
 ## How to use it
 
